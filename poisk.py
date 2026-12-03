@@ -9,39 +9,51 @@ TG_BOT_TOKEN = "9133427284:AAE_Go_ID0nGcuuvfrH-_L_QKVDe48-TDig"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
-# Запросы ориентированы строго на поиск исполнителя клиентом (спрос, а не витрины магазинов)
 SEARCH_GROUPS = {
-    "Заказы на ЧПУ и Фасады": [
-        '"Краснодар" ("нужна фрезеровка" OR "ищу фрезеровку" OR "кто фрезерует")',
-        '"Краснодар" ("раскрой фанеры" OR "раскроить фанеру" OR "вырезать из фанеры")',
-        '"Краснодар" ("фрезеровка композита" OR "раскрой АКП" OR "фасадные кассеты")',
-        '"Краснодар" ("акриловый камень" OR "искусственный камень") ("нужно" OR "ищу" OR "кто делает")',
-        '"Краснодар" ("3d фасады" OR "3д фасады" OR "вентфасад") ("нужен" OR "ищу" OR "требуется")',
-        'site:t.me "Краснодар" ("кто сделает" OR "ищу мастера" OR "нужно вырезать") ("фанера" OR "пластик" OR "акрил" OR "композит")',
-        'site:://vk.com "Краснодар" ("нужна фрезеровка" OR "ищу раскрой" OR "кто вырежет")'
+    "ЧПУ, АКП и Фасады (Телеграм и ВК)": [
+        'site:t.me Краснодар нужна фрезеровка раскрой',
+        'site:t.me Краснодар фрезеровка композита АКП',
+        'site:t.me Краснодар акриловый камень заказать',
+        'site:vk.com Краснодар нужна фрезеровка раскрой',
+        'site:vk.com Краснодар фасадные кассеты изготовление'
     ],
-    "Заказы на Изделия, Мебель и Подарки": [
-        'site:t.me "Краснодар" ("кто сделает" OR "ищу мастера" OR "где заказать") ("из дерева" OR "из фанеры")',
-        'site:t.me "Краснодар" ("ищу столяра" OR "нужен столяр" OR "столярная мастерская")',
-        'site:t.me "Краснодар" ("складной стул" OR "складной стол" OR "менажницу") ("куплю" OR "ищу" OR "заказать")',
-        'site:://vk.com "Краснодар" ("ищу мастера" OR "кто изготовит") ("дерево" OR "фанера" OR "подарок")'
+    "Instagram (Дизайнеры, Реклама, Ремонт КРД)": [
+        'site:instagram.com Краснодар фрезеровка раскрой',
+        'site:instagram.com Краснодар вывески объемные буквы заказать',
+        'site:instagram.com Краснодар акриловый камень столешница',
+        'site:instagram.com Краснодар дизайн интерьера ремонт'
+    ],
+    "Яндекс Дзен и Строительные форумы": [
+        'site:dzen.ru Краснодар фрезеровка раскрой чпу',
+        'site:dzen.ru Краснодар вентфасад композитные панели',
+        'site:forumhouse.ru Краснодар фрезеровка раскрой',
+        'site:mastergrad.com Краснодар столяр фрезеровка'
+    ],
+    "Ссылки на чаты WhatsApp (Строители/Реклама КРД)": [
+        'site:://whatsapp.com Краснодар строители ремонт',
+        'site:://whatsapp.com Краснодар реклама вывески',
+        'Краснодар чат ватсап строителей дизайнеров ссылка'
+    ],
+    "Столярка, Мебель и Изделия из дерева": [
+        'site:t.me Краснодар ищу столяра мастерская',
+        'site:t.me Краснодар заказать из фанеры дерева',
+        'site:vk.com Краснодар ищу мастера дерево фанера',
+        'site:youdo.com Краснодар фрезеровка раскрой столяр'
     ]
 }
 
-# Обязательные слова-маркеры того, что человек ИЩЕТ исполнителя (спрос)
 DEMAND_MARKERS = [
     'ищу', 'нужн', 'требует', 'кто сделает', 'кто может', 'кто занимается',
-    'посоветуйте', 'подскажите', 'где заказать', 'куплю', 'вырезать', 'раскроить', 'фрезернуть'
+    'посоветуйте', 'подскажите', 'где заказать', 'куплю', 'вырезать',
+    'раскроить', 'фрезернуть', 'чат', 'группа', 'whatsapp', 'ватсап', 'дизайнер'
 ]
 
-# Тематические слова вашей мастерской
 REQUIRED_TOPICS = [
     'фрезеровк', 'раскро', 'композит', 'акп', 'кассет', 'фанер', 'акрил', 'пвх',
     'оргстекл', 'чпу', 'камн', 'камен', 'вентфасад', 'вентилируем', 'фасад',
-    'дерев', 'столяр', 'стул', 'стол', 'менажниц', 'шкатулк', 'коробк'
+    'дерев', 'столяр', 'стул', 'стол', 'менажниц', 'шкатулк', 'коробк', 'вывеск', 'реклам'
 ]
 
-# Жёсткий отсев магазинов, витрин, цветов, сладостей, фитнеса и вакансий
 STOP_WORDS = [
     'мдф', 'лдсп', 'дсп', 'металл', 'сталь', 'лазер', 'плазма',
     'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею', 'раскройщиц',
@@ -54,10 +66,10 @@ STOP_WORDS = [
 ]
 
 BAD_DOMAINS = [
-    '://bing.com', 'googleadservices', 'yabs.yandex', 'doubleclick.net',
+    'bing.com', 'googleadservices', 'yabs.yandex', 'doubleclick.net',
     '2gis.ru', 'yandex.ru/maps', 'uslugi.yandex.ru', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
-    '://vk.com', 'youtube.com', 'rutube.ru', 't.me/s/'
+    'youtube.com', 'rutube.ru'
 ]
 
 def load_history():
@@ -73,9 +85,10 @@ def save_to_history(url):
 def send_telegram(message_text):
     try:
         encoded_text = urllib.parse.quote(message_text)
-        base_url = "https://" + "api.telegram.org/bot" + TG_BOT_TOKEN + "/sendMessage"
+        base_url = f"https://telegram.org{TG_BOT_TOKEN}/sendMessage"
         full_url = f"{base_url}?chat_id={TG_CHAT_ID}&text={encoded_text}"
         urllib.request.urlopen(full_url, timeout=15)
+        print("Отправлено в Telegram!")
     except Exception as e:
         print(f"Ошибка Telegram: {e}")
 
@@ -99,14 +112,16 @@ def is_valid_order(url, text):
     return has_topic and has_demand
 
 def search_orders():
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск расширенного сканирования...")
     seen_urls = load_history()
+    found_count = 0
+
     with DDGS() as ddgs:
         for category, queries in SEARCH_GROUPS.items():
             for query in queries:
                 try:
-                    results = ddgs.text(query, region='ru-ru', max_results=15)
-                    if not results:
-                        continue
+                    results = list(ddgs.text(query, region='ru-ru', max_results=12))
+                    print(f"Запрос '{query}': получено {len(results)} результатов")
                     for r in results:
                         url = r.get('href', '').strip()
                         title = r.get('title', '').strip()
@@ -116,17 +131,21 @@ def search_orders():
                         if url and url not in seen_urls and is_valid_order(url, full_text):
                             seen_urls.add(url)
                             save_to_history(url)
+                            found_count += 1
                             tg_msg = (
-                                f"[{category}] Краснодар:\n\n"
+                                f"[{category}]\n\n"
                                 f"{title}\n\n"
-                                f"{body[:230]}...\n\n"
+                                f"{body[:240]}...\n\n"
                                 f"Открыть: {url}"
                             )
                             send_telegram(tg_msg)
                             time.sleep(1.5)
                     time.sleep(2)
-                except Exception:
+                except Exception as e:
+                    print(f"Ошибка при поиске '{query}': {e}")
                     time.sleep(3)
+
+    print(f"Сканирование завершено. Новых заявок отправлено: {found_count}")
 
 if __name__ == "__main__":
     search_orders()
