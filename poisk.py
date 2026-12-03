@@ -5,7 +5,8 @@ import urllib.parse
 from datetime import datetime
 from ddgs import DDGS
 
-TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
+# Вставьте сюда ваш новый токен, если перевыпустили его в @BotFather
+TG_BOT_TOKEN = "9133427284:AAE_Go_ID0nGcuuvfrH-_L_QKVDe48-TDig"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
@@ -14,12 +15,12 @@ SEARCH_GROUPS = {
         'site:t.me Краснодар нужна фрезеровка раскрой',
         'site:t.me Краснодар фрезеровка композита АКП',
         'site:t.me Краснодар акриловый камень заказать',
-        'site:vk.com Краснодар нужна фрезеровка раскрой',
-        'site:vk.com Краснодар фасадные кассеты изготовление'
+        'site:vk.com Краснодар фрезеровка раскрой заказать',
+        'site:vk.com Краснодар фасадные кассеты вентфасад'
     ],
     "Instagram (Дизайнеры, Реклама, Ремонт КРД)": [
         'site:instagram.com Краснодар фрезеровка раскрой',
-        'site:instagram.com Краснодар вывески объемные буквы заказать',
+        'site:instagram.com Краснодар вывески объемные буквы',
         'site:instagram.com Краснодар акриловый камень столешница',
         'site:instagram.com Краснодар дизайн интерьера ремонт'
     ],
@@ -30,11 +31,11 @@ SEARCH_GROUPS = {
         'site:mastergrad.com Краснодар столяр фрезеровка'
     ],
     "Ссылки на чаты WhatsApp (Строители/Реклама КРД)": [
-        'site:://whatsapp.com Краснодар строители ремонт',
-        'site:://whatsapp.com Краснодар реклама вывески',
+        '://whatsapp.com Краснодар строители ремонт',
+        '://whatsapp.com Краснодар реклама вывески',
         'Краснодар чат ватсап строителей дизайнеров ссылка'
     ],
-    "Столярка, Мебель и Изделия из дерева": [
+    "Столярка, Мебель и Биржи (YouDo)": [
         'site:t.me Краснодар ищу столяра мастерская',
         'site:t.me Краснодар заказать из фанеры дерева',
         'site:vk.com Краснодар ищу мастера дерево фанера',
@@ -45,7 +46,8 @@ SEARCH_GROUPS = {
 DEMAND_MARKERS = [
     'ищу', 'нужн', 'требует', 'кто сделает', 'кто может', 'кто занимается',
     'посоветуйте', 'подскажите', 'где заказать', 'куплю', 'вырезать',
-    'раскроить', 'фрезернуть', 'чат', 'группа', 'whatsapp', 'ватсап', 'дизайнер'
+    'раскроить', 'фрезернуть', 'чат', 'группа', 'whatsapp', 'ватсап',
+    'дизайнер', 'прораб', 'заказ', 'проект', 'подрядчик', 'субподряд'
 ]
 
 REQUIRED_TOPICS = [
@@ -54,15 +56,14 @@ REQUIRED_TOPICS = [
     'дерев', 'столяр', 'стул', 'стол', 'менажниц', 'шкатулк', 'коробк', 'вывеск', 'реклам'
 ]
 
+# Оставляем только реальный мусор и запрещённые материалы (МДФ, ЛДСП, металл, лазер, плазма)
 STOP_WORDS = [
     'мдф', 'лдсп', 'дсп', 'металл', 'сталь', 'лазер', 'плазма',
     'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею', 'раскройщиц',
     'ремонт станков', 'купить станок', 'продам станок', 'стрип-пластик',
-    'фитнес', 'клуб', 'массаж', 'тренажер', 'тренер', 'свою силу',
-    'цветы', 'букет', 'шоколад', 'конфет', 'десерт', 'торт', 'моти', 'гипс', 'глина',
-    'в наличии', 'каталог', 'прайс-лист', 'оказываем услуги', 'наше производство',
-    'сеть салонов', 'приглашаю вас', 'бронь, покупка', 'исполнителей с отзывами',
-    '2018', '2019', '2020', '2021', '2022', '2023', '2024'
+    'фитнес', 'массаж', 'тренажер', 'тренер', 'цветы', 'букет',
+    'шоколад', 'конфет', 'десерт', 'торт', 'моти', 'гипс', 'глина',
+    '2018', '2019', '2020', '2021', '2022', '2023'
 ]
 
 BAD_DOMAINS = [
@@ -103,9 +104,6 @@ def is_valid_order(url, text):
         if word in text_lower:
             return False
 
-    if 'краснодар' not in text_lower and 'крд' not in text_lower:
-        return False
-
     has_topic = any(topic in text_lower for topic in REQUIRED_TOPICS)
     has_demand = any(demand in text_lower for demand in DEMAND_MARKERS)
 
@@ -115,12 +113,14 @@ def search_orders():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск расширенного сканирования...")
     seen_urls = load_history()
     found_count = 0
+    checked_count = 0
 
     with DDGS() as ddgs:
         for category, queries in SEARCH_GROUPS.items():
             for query in queries:
                 try:
                     results = list(ddgs.text(query, region='ru-ru', max_results=12))
+                    checked_count += len(results)
                     print(f"Запрос '{query}': получено {len(results)} результатов")
                     for r in results:
                         url = r.get('href', '').strip()
@@ -133,10 +133,10 @@ def search_orders():
                             save_to_history(url)
                             found_count += 1
                             tg_msg = (
-                                f"[{category}]\n\n"
+                                f"🔥 [{category}]\n\n"
                                 f"{title}\n\n"
                                 f"{body[:240]}...\n\n"
-                                f"Открыть: {url}"
+                                f"🔗 Открыть: {url}"
                             )
                             send_telegram(tg_msg)
                             time.sleep(1.5)
@@ -145,7 +145,9 @@ def search_orders():
                     print(f"Ошибка при поиске '{query}': {e}")
                     time.sleep(3)
 
-    print(f"Сканирование завершено. Новых заявок отправлено: {found_count}")
+    summary = f"📡 Радар КРД: проверено {checked_count} ссылок, найдено новых: {found_count}."
+    print(summary)
+    send_telegram(summary)
 
 if __name__ == "__main__":
     search_orders()
