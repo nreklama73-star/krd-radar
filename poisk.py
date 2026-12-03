@@ -5,7 +5,7 @@ import urllib.parse
 from datetime import datetime
 from ddgs import DDGS
 
-TG_BOT_TOKEN = "9133427284:AAE_Go_ID0nGcuuvfrH-_L_QKVDe48-TDig"
+TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
