@@ -5,8 +5,7 @@ import urllib.parse
 from datetime import datetime
 from ddgs import DDGS
 
-# Вставьте сюда ваш новый токен, если перевыпустили его в @BotFather
-TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
+TG_BOT_TOKEN = "9133427284:AAEn5foN-8tM2Hl4V1Bd7exKpBm8Qb_8wuM"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
@@ -56,7 +55,6 @@ REQUIRED_TOPICS = [
     'дерев', 'столяр', 'стул', 'стол', 'менажниц', 'шкатулк', 'коробк', 'вывеск', 'реклам'
 ]
 
-# Оставляем только реальный мусор и запрещённые материалы (МДФ, ЛДСП, металл, лазер, плазма)
 STOP_WORDS = [
     'мдф', 'лдсп', 'дсп', 'металл', 'сталь', 'лазер', 'плазма',
     'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею', 'раскройщиц',
