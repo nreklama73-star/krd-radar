@@ -3,11 +3,8 @@ name: Krd Radar 24-7
 on:
   workflow_dispatch:
   schedule:
-    # Утренний пик: с 09:00 до 12:00 МСК (06:00 - 09:00 UTC) каждые 30 минут
-    - cron: '0,30 6,7,8 * * *'
-    - cron: '0 9 * * *'
-    # Дневной режим: с 12:00 до 21:00 МСК (09:00 - 18:00 UTC) каждые 2 часа
-    - cron: '0 11,13,15,17,18 * * *'
+    # Каждые 30 минут с 08:00 до 21:00 МСК (05:00 - 18:00 UTC)
+    - cron: '0,30 5-18 * * *'
 
 jobs:
   run-radar:
@@ -22,7 +19,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install ddgs
+        run: pip install -U ddgs
 
       - name: Run python poisk.py
         run: python poisk.py
@@ -30,7 +27,7 @@ jobs:
       - name: Save history
         run: |
           git config user.name "RadarBot"
-          git config user.email "bot@://github.com"
+          git config user.email "radarbot@users.noreply.github.com"
           git add history.txt
           git diff --quiet && git diff --staged --quiet || git commit -m "Update history"
           git push
