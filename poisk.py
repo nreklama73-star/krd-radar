@@ -1,6 +1,5 @@
 import os
 import time
-import json
 import urllib.request
 import urllib.parse
 from datetime import datetime, timezone, timedelta
@@ -11,41 +10,43 @@ TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
-    "Срочный спрос в ВК и Telegram (КРД)": [
-        'Краснодар фрезеровка ЧПУ ищу',
-        'Краснодар раскрой фанеры пластика',
-        'Краснодар раскрой композита АКП',
-        'Краснодар акриловый камень столешница',
-        'Краснодар столярная мастерская заказ',
-        'Краснодар дизайн интерьера подрядчик',
-        'Краснодар вентфасад монтаж подрядчик',
-        'Краснодар наружная реклама вывеска'
+    "Новогодний декор и фотозоны (КРД)": [
+        'Краснодар новогодние фигуры из фанеры пластика заказать',
+        'Краснодар вырезать снежинки фигуры из фанеры ПВХ ЧПУ',
+        'Краснодар новогодняя фотозона оформление витрин подрядчик',
+        'Краснодар новогодний декор для офиса школы садика заказать',
+        'Краснодар подарочные коробки из фанеры на заказ опт'
+    ],
+    "Срочный раскрой ЧПУ и реклама (КРД)": [
+        'Краснодар фрезеровка ЧПУ фанера ПВХ акрил срочно',
+        'Краснодар раскрой пластика композита оргстекла цена',
+        'Краснодар объемные буквы световой короб изготовление подрядчик',
+        'Краснодар столярная мастерская менажницы доски опт',
+        'Краснодар акриловый камень столешница изготовление'
+    ],
+    "Чаты и группы заказов (КРД)": [
+        'Краснодар чат дизайнеров декораторов телеграм',
+        'Краснодар чат рекламщиков производство телеграм',
+        'Краснодар чат строителей прорабов телеграм',
+        'Краснодар родительский чат школа садик подарки'
     ]
 }
-
-DEMAND_MARKERS = [
-    'ищу', 'нужн', 'требует', 'кто сделает', 'кто может', 'кто занимается',
-    'посоветуйте', 'подскажите', 'где раскроить', 'где фрезернуть', 'вырезать',
-    'раскроить', 'фрезернуть', 'чат', 'группа', 'whatsapp', 'ватсап', 'телеграм',
-    'дизайнер', 'прораб', 'подрядчик', 'субподряд', 'тендер', 'заказчик', 'проект'
-]
 
 REGION_MARKERS = [
     'краснодар', 'крд', 'krd', 'краснодарск', 'юфо', 'динск', 'яблоновск', 'адыге'
 ]
 
 REQUIRED_TOPICS = [
-    'фрезеровк', 'раскро', 'композит', 'акп', 'кассет', 'фанер', 'акрил', 'пвх',
-    'оргстекл', 'чпу', 'камн', 'камен', 'столешниц', 'вентфасад', 'вентилируем', 'фасад',
-    'дерев', 'массив', 'столяр', 'стул', 'стол', 'менажниц', 'шкатулк', 'коробк', 'вывеск', 'реклам'
+    'новогодн', 'снежинк', 'фотозон', 'фигур', 'декор', 'витрин', 'подарочн', 'коробк',
+    'фрезеровк', 'раскро', 'композит', 'акп', 'фанер', 'акрил', 'пвх', 'оргстекл',
+    'чпу', 'камн', 'столешниц', 'массив', 'столяр', 'менажниц', 'вывеск', 'реклам', 'чат'
 ]
 
 STOP_WORDS = [
-    'мдф', 'лдсп', 'дсп', 'металл', 'сталь', 'лазер', 'плазма', 'линолеум',
-    'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею', 'раскройщиц',
+    'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею',
     'ремонт станков', 'купить станок', 'продам станок', 'стрип-пластик',
     'фитнес', 'массаж', 'тренажер', 'тренер', 'цветы', 'букет',
-    'шоколад', 'конфет', 'десерт', 'торт', 'моти', 'гипс', 'глина',
+    'торт', 'моти', 'гипс', 'глина',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024'
 ]
 
@@ -53,8 +54,8 @@ BAD_DOMAINS = [
     'googleadservices', 'yabs.yandex', 'doubleclick.net',
     '2gis.ru', 'yandex.ru/maps', 'uslugi.yandex.ru', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
-    'youtube.com', 'rutube.ru', 'avito.ru', 'lemanapro.ru',
-    'instagram.com', 'pikabu.ru', 'nn.ru', 'facade.ru', 'ventfasady.ru'
+    'youtube.com', 'rutube.ru', 'lemanapro.ru', 'wildberries.ru', 'ozon.ru',
+    'instagram.com', 'pikabu.ru', 'nn.ru', 'zao-era.ru'
 ]
 
 def load_history():
@@ -66,6 +67,17 @@ def load_history():
 def save_to_history(url):
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(url + "\n")
+
+def is_url_alive(url):
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
 
 def send_telegram(message_text):
     try:
@@ -97,9 +109,8 @@ def is_valid_order(url, text):
 
     has_region = any(reg in text_lower or reg in url_lower for reg in REGION_MARKERS)
     has_topic = any(topic in text_lower for topic in REQUIRED_TOPICS)
-    has_demand = any(demand in text_lower for demand in DEMAND_MARKERS)
 
-    return has_region and has_topic and has_demand
+    return has_region and has_topic
 
 def search_orders():
     msk_time = datetime.now(timezone(timedelta(hours=3)))
@@ -114,7 +125,7 @@ def search_orders():
             for b in ['lite', 'html', 'bing']:
                 try:
                     with DDGS() as ddgs:
-                        results = list(ddgs.text(query, region='ru-ru', max_results=10, backend=b))
+                        results = list(ddgs.text(query, region='ru-ru', max_results=8, backend=b))
                     if results:
                         break
                 except Exception:
@@ -130,11 +141,15 @@ def search_orders():
                 full_text = f"{title} {body}"
 
                 if url and url not in seen_urls and is_valid_order(url, full_text):
+                    if not is_url_alive(url):
+                        print(f"Пропуск битой ссылки: {url}")
+                        continue
+
                     seen_urls.add(url)
                     save_to_history(url)
                     found_count += 1
                     tg_msg = (
-                        f"[{category}]\n\n"
+                        f"🎄 [{category}]\n\n"
                         f"{title}\n\n"
                         f"{body[:240]}...\n\n"
                         f"Открыть: {url}"
@@ -143,7 +158,7 @@ def search_orders():
                     time.sleep(1.5)
             time.sleep(2.0)
 
-    summary = f"✅ Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} ссылок, найдено новых: {found_count}."
+    summary = f"✅ Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} ссылок, найдено рабочих: {found_count}."
     print(summary)
     send_telegram(summary)
 
