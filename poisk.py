@@ -1,155 +1,176 @@
-import os
-import time
-import urllib.request
-import urllib.parse
-from datetime import datetime, timezone, timedelta
-from ddgs import DDGS
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dekor-KRD — ЧПУ раскрой 2000×4000 и 3D декор в Краснодаре</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAbUlEQVRYhe2WQQ6AIAwE5/+P9uYhiV6o0aS7yW7KQk0wZ2ZmZmaW7wB0gA5wA87A0wB8gA5wA87A0wB8gA5wA87A0wB8gA5wA87A0wB8gA5wA87A0wB8gA5wA87A0wB8gA5wA87A0/wE4c6x095R97AAAAABJRU5ErkJggg==">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  html { scroll-behavior: smooth; }
+  body { background: #141619; color: #f3f4f6; line-height: 1.6; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+  
+  header { background: #181b20; border-bottom: 1px solid #2d323b; padding: 15px 0; position: sticky; top: 0; z-index: 100; }
+  .header-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; }
+  .logo { font-size: 24px; font-weight: 800; color: #fff; text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .logo-badge { background: #e67e22; color: #fff; padding: 2px 8px; border-radius: 5px; font-size: 18px; }
+  .logo span.accent { color: #e67e22; }
+  .header-contacts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .phone-link { color: #fff; text-decoration: none; font-weight: 700; font-size: 16px; }
+  .phone-sub { display: block; font-size: 11px; color: #9ca3af; }
+  
+  .btn { display: inline-block; background: #e67e22; color: #fff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: 600; border: none; cursor: pointer; text-align: center; font-size: 15px; transition: opacity 0.2s; }
+  .btn:hover { opacity: 0.9; }
+  .btn-max { background: #4b6bfb; }
+  .btn-wa { background: #25D366; }
+  .btn-tg { background: #2AABEE; }
+  .btn-sm { padding: 8px 14px; font-size: 13px; }
+  .btn-outline { background: transparent; border: 1px solid #e67e22; color: #e67e22; }
 
-TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
-TG_CHAT_ID = "1077059512"
-HISTORY_FILE = "history.txt"
+  .hero { padding: 65px 0; border-bottom: 1px solid #2d323b; background: #181b20; }
+  .badge { display: inline-block; background: rgba(230, 126, 34, 0.15); color: #e67e22; padding: 6px 14px; border-radius: 20px; font-size: 14px; font-weight: 600; margin-bottom: 20px; }
+  .hero h1 { font-size: 38px; line-height: 1.2; margin-bottom: 20px; max-width: 800px; }
+  .hero p { font-size: 18px; color: #9ca3af; max-width: 700px; margin-bottom: 25px; }
+  
+  .info-box { background: #1e2126; border: 1px solid #2d323b; padding: 18px 22px; border-radius: 8px; margin-bottom: 25px; max-width: 720px; }
+  .tags { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .tag { padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fff; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 
-SEARCH_GROUPS = {
-    "Запросы на резку, декор и подарки (КРД)": [
-        'Краснодар ищу кто вырежет из фанеры пластика',
-        'Краснодар где заказать новогодний декор фотозону',
-        'Краснодар корпоративные подарки на новый год заказать',
-        'Краснодар родительский комитет подарки новый год чат',
-        'Краснодар оформление школы садика новый год подрядчик'
-    ],
-    "Декораторы и ивент-агентства (потенциальные заказчики КРД)": [
-        'Краснодар оформление витрин мероприятий новый год',
-        'Краснодар студия декора фотозона корпоратив',
-        'Краснодар агентство праздников организация мероприятий'
-    ],
-    "Живые чаты объявлений и ЖК (КРД)": [
-        'site:t.me Краснодар объявления услуги чат',
-        'site:t.me Краснодар ЖК чат соседей объявления',
-        'site:t.me Краснодар дизайнеры строители чат'
-    ]
-}
+  section { padding: 60px 0; border-bottom: 1px solid #2d323b; }
+  h2 { font-size: 30px; margin-bottom: 10px; }
+  .subtitle { color: #9ca3af; margin-bottom: 35px; font-size: 16px; }
+  
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  .card { background: #1e2126; border: 1px solid #2d323b; border-radius: 10px; padding: 25px; }
+  .card-tag { color: #e67e22; font-size: 12px; font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 8px; }
+  .card h3 { font-size: 20px; margin-bottom: 10px; }
+  .card p { color: #9ca3af; font-size: 15px; }
 
-REGION_MARKERS = [
-    'краснодар', 'крд', 'krd', 'краснодарск', 'юфо', 'динск', 'яблоновск', 'адыге'
-]
+  .photo-card { background: #1e2126; border: 1px solid #2d323b; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .photo-wrap { width: 100%; height: 230px; background: #111316; overflow: hidden; }
+  .photo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-caption { padding: 16px 20px; flex-grow: 1; }
+  .photo-caption h4 { font-size: 16px; margin-bottom: 5px; color: #fff; }
+  .photo-caption p { font-size: 13px; color: #9ca3af; }
 
-STOP_WORDS = [
-    'фрезерная резка', 'лазерная резка', 'распил лдсп', 'раскрой листовых',
-    'станок чпу', 'станке с чпу', 'ремонт станков', 'купить станок', 'продам станок',
-    'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею',
-    'фитнес', 'массаж', 'тренажер', 'тренер', 'цветы', 'букет',
-    'торт', 'моти', 'гипс', 'глина', '2018', '2019', '2020', '2021', '2022', '2023', '2024'
-]
+  .specs { background: #1e2126; border-left: 4px solid #e67e22; padding: 20px 25px; border-radius: 0 8px 8px 0; margin-bottom: 25px; }
+  .specs ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }
+  .specs li::before { content: "▪ "; color: #e67e22; font-weight: bold; }
 
-BAD_DOMAINS = [
-    'googleadservices', 'yabs.yandex', 'doubleclick.net',
-    '2gis.ru', 'yandex.ru/maps', 'uslugi.yandex.ru', 'jsprav.ru',
-    'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
-    'youtube.com', 'rutube.ru', 'lemanapro.ru', 'wildberries.ru', 'ozon.ru',
-    'instagram.com', 'pikabu.ru', 'nn.ru', 'zao-era.ru', 'dzen.ru'
-]
+  .form-box { background: #1e2126; border: 1px solid #2d323b; border-radius: 12px; padding: 35px; max-width: 620px; margin: 0 auto; }
+  .form-group { margin-bottom: 18px; }
+  .form-group label { display: block; margin-bottom: 6px; font-size: 14px; color: #9ca3af; }
+  .form-group input, .form-group textarea { width: 100%; padding: 12px; background: #141619; border: 1px solid #2d323b; border-radius: 6px; color: #fff; font-size: 15px; }
+  .form-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 
-def load_history():
-    if not os.path.exists(HISTORY_FILE):
-        return set()
-    with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-        return set(line.strip() for line in f if line.strip())
+  #toast { visibility: hidden; min-width: 280px; background-color: #2ecc71; color: #fff; text-align: center; border-radius: 8px; padding: 14px 20px; position: fixed; z-index: 999; left: 50%; bottom: 30px; transform: translateX(-50%); font-weight: 600; box-shadow: 0 4px 15px rgba(0,0,0,0.4); }
+  #toast.show { visibility: visible; }
 
-def save_to_history(url):
-    with open(HISTORY_FILE, "a", encoding="utf-8") as f:
-        f.write(url + "\n")
+  footer { padding: 40px 0; text-align: center; color: #9ca3af; font-size: 14px; }
+  .footer-phones { margin: 15px 0; font-size: 18px; }
+  .footer-phones a { color: #fff; text-decoration: none; margin: 0 10px; font-weight: 700; }
 
-def is_url_alive(url):
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
-        )
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            return resp.status == 200
-    except Exception:
-        return False
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 28px; }
+    .form-btns { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
 
-def send_telegram(message_text):
-    try:
-        host = "api.telegram.org"
-        path = "/bot" + TG_BOT_TOKEN.strip() + "/sendMessage"
-        url = "https://" + host + path
-        data = urllib.parse.urlencode({
-            "chat_id": str(TG_CHAT_ID).strip(),
-            "text": message_text,
-            "disable_web_page_preview": "true"
-        }).encode("utf-8")
-        req = urllib.request.Request(url, data=data, method="POST")
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            if resp.status == 200:
-                print("Успешно доставлено в Telegram!")
-    except Exception as e:
-        print(f"Ошибка Telegram: {e}")
+<div id="toast">Номер +7 (927) 117-92-01 скопирован! Вставьте его в MAX</div>
 
-def is_valid_order(url, text):
-    url_lower = url.lower()
-    for bad in BAD_DOMAINS:
-        if bad in url_lower:
-            return False
+<header>
+  <div class="container header-inner">
+    <a href="#" class="logo"><span class="logo-badge">DK</span> DEKOR<span class="accent">-KRD</span></a>
+    <div class="header-contacts">
+      <div>
+        <a href="tel:+79271179201" class="phone-link">+7 (927) 117-92-01</a>
+        <span class="phone-sub">MAX / WhatsApp / Telegram</span>
+      </div>
+      <div>
+        <a href="tel:+79372257478" class="phone-link">+7 (937) 225-74-78</a>
+        <span class="phone-sub">Звонки по цеху</span>
+      </div>
+      <a href="#portfolio" class="btn btn-outline btn-sm">Наши работы</a>
+      <a href="#order" class="btn btn-sm">Расчет заказа</a>
+    </div>
+  </div>
+</header>
 
-    text_lower = text.lower()
-    for word in STOP_WORDS:
-        if word in text_lower:
-            return False
+<section class="hero">
+  <div class="container">
+    <span class="badge">Собственное производство в Краснодарском крае</span>
+    <h1>Производство 3D-декора и крупноформатный ЧПУ-раскрой 2000×4000 мм</h1>
+    <p>Изготавливаем объемные фасадные кассеты из композита, интерьерные 3D-панели, входные группы и нестандартные изделия из дерева, фанеры, пластиков и искусственного камня.</p>
+    
+    <div class="info-box">
+      <div>Присылайте чертежи и эскизы на расчет по номеру: <strong>+7 (927) 117-92-01</strong></div>
+      <div class="tags">
+        <span class="tag" style="background: #4b6bfb;">MAX (работает без VPN)</span>
+        <span class="tag" style="background: #25D366;">WhatsApp</span>
+        <span class="tag" style="background: #2AABEE;">Telegram</span>
+      </div>
+    </div>
 
-    has_region = any(reg in text_lower or reg in url_lower for reg in REGION_MARKERS)
-    return has_region
+    <div class="actions">
+      <button type="button" onclick="copyMax()" class="btn btn-max">Скопировать номер для MAX</button>
+      <a href="tg://resolve?phone=79271179201" class="btn btn-tg">Открыть Telegram</a>
+      <a href="https://wa.me" target="_blank" class="btn btn-wa">Открыть WhatsApp</a>
+      <a href="#order" class="btn">Заявка на расчет</a>
+    </div>
+  </div>
+</section>
 
-def search_orders():
-    msk_time = datetime.now(timezone(timedelta(hours=3)))
-    print(f"\n[{msk_time.strftime('%H:%M:%S')} МСК] Запуск сканирования...")
-    seen_urls = load_history()
-    found_count = 0
-    checked_count = 0
+<section id="services">
+  <div class="container">
+    <h2>Основные направления работы</h2>
+    <p class="subtitle">Выполняем полный цикл (проектирование, раскрой, сборка, монтаж) и точный раскрой по вашим макетам.</p>
+    <div class="grid">
+      <div class="card">
+        <span class="card-tag">Экстерьер и фасады</span>
+        <h3>3D-фасады и кассеты из АКП</h3>
+        <p>Фрезеровка, гибка и сборка полигональных объемных кассет из алюминиевых композитных панелей с оптимальной раскладкой листа без лишних отходов.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">Интерьер и мебель</span>
+        <h3>Авторский декор и 3D-панели</h3>
+        <p>Изготовление рельефных стеновых панелей, перегородок, нестандартной мебели и эксклюзивных элементов интерьера из массива дерева, фанеры и акрилового камня.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">Услуги производства</span>
+        <h3>Крупноформатный ЧПУ-раскрой</h3>
+        <p>Точная резка, выборка пазов и 3D-фрезеровка на станке с полем 2000×4000 мм. Работаем с композитом, фанерой, массивом, пластиками и искусственным камнем.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
-    for category, queries in SEARCH_GROUPS.items():
-        for query in queries:
-            results = []
-            for b in ['lite', 'html', 'bing']:
-                try:
-                    with DDGS() as ddgs:
-                        results = list(ddgs.text(query, region='ru-ru', max_results=8, backend=b))
-                    if results:
-                        break
-                except Exception:
-                    continue
+<section id="portfolio">
+  <div class="container">
+    <h2>Наше оборудование и работы</h2>
+    <p class="subtitle">Реальные фото из нашего производственного цеха и готовые объекты.</p>
+    <div class="grid">
+      <div class="photo-card">
+        <div class="photo-wrap"><img src="images/1" onerror="this.onerror=null;this.src='images/1.jpg';" alt="Работа 1"></div>
+        <div class="photo-caption">
+          <h4>3D-ворота и ограждение с подсветкой</h4>
+          <p>Полигональные объемные панели из алюминиевого композита со встроенной LED-подсветкой</p>
+        </div>
+      </div>
 
-            checked_count += len(results)
-            print(f"Запрос '{query}': получено {len(results)} результатов")
+      <div class="photo-card">
+        <div class="photo-wrap"><img src="images/2" onerror="this.onerror=null;this.src='images/2.jpg';" alt="Работа 2"></div>
+        <div class="photo-caption">
+          <h4>Входная группа с 3D-кассетами</h4>
+          <p>Проектирование, фрезеровка и монтаж объемного фасада из АКП</p>
+        </div>
+      </div>
 
-            for r in results:
-                url = r.get('href', '').strip()
-                title = r.get('title', '').strip()
-                body = r.get('body', '').strip()
-                full_text = f"{title} {body}"
-
-                if url and url not in seen_urls and is_valid_order(url, full_text):
-                    if not is_url_alive(url):
-                        print(f"Пропуск битой ссылки: {url}")
-                        continue
-
-                    seen_urls.add(url)
-                    save_to_history(url)
-                    found_count += 1
-                    tg_msg = (
-                        f"🎯 [{category}]\n\n"
-                        f"{title}\n\n"
-                        f"{body[:240]}...\n\n"
-                        f"Открыть: {url}"
-                    )
-                    send_telegram(tg_msg)
-                    time.sleep(1.5)
-            time.sleep(2.0)
-
-    summary = f"✅ Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} ссылок, найдено новых: {found_count}."
-    print(summary)
-    send_telegram(summary)
-
-if __name__ == "__main__":
-    search_orders()
+      <div class="photo-card">
+        <div class="photo-wrap"><img src="images/3" onerror="this.onerror=null;this.src='images/3.jpg';" alt="Работа 3"></div>
+        <div class="photo-caption">
+          <h4>Облицовка фасада и фриза</h4>
+          <p>Комплексное оформление коммерческого здания композитными панелями</p>
