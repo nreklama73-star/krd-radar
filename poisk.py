@@ -1,5 +1,6 @@
 import os
 import time
+import json
 import urllib.request
 import urllib.parse
 from datetime import datetime, timezone, timedelta
@@ -11,20 +12,14 @@ HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
     "Срочный спрос в ВК и Telegram (КРД)": [
-        'Краснодар фрезеровка ЧПУ ищу vk',
-        'Краснодар раскрой фанеры пластика ищу vk',
-        'Краснодар раскрой композита АКП заказать',
-        'Краснодар акриловый камень столешница ищу vk',
-        'Краснодар столярная мастерская столяр ищу vk',
-        't.me Краснодар фрезеровка раскрой фанера',
-        't.me Краснодар дизайн интерьера подрядчик столяр'
-    ],
-    "Форумы, чаты строителей и рекламы (КРД)": [
-        'Краснодар где раскроить фрезернуть фанеру пластик',
-        'Краснодар чат телеграм строителей дизайнеров',
-        'Краснодар вентфасад композит ищу подрядчика',
-        'Краснодар наружная реклама вывеска ищу подрядчика',
-        'Краснодар изготовление мебели массива фанеры ищу'
+        'Краснодар фрезеровка ЧПУ ищу',
+        'Краснодар раскрой фанеры пластика',
+        'Краснодар раскрой композита АКП',
+        'Краснодар акриловый камень столешница',
+        'Краснодар столярная мастерская заказ',
+        'Краснодар дизайн интерьера подрядчик',
+        'Краснодар вентфасад монтаж подрядчик',
+        'Краснодар наружная реклама вывеска'
     ]
 }
 
@@ -49,15 +44,8 @@ STOP_WORDS = [
     'мдф', 'лдсп', 'дсп', 'металл', 'сталь', 'лазер', 'плазма', 'линолеум',
     'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею', 'раскройщиц',
     'ремонт станков', 'купить станок', 'продам станок', 'стрип-пластик',
-    'фитнес', 'массаж', 'тренажер', 'тренер', 'цветы', 'букет', 'черепушку',
+    'фитнес', 'массаж', 'тренажер', 'тренер', 'цветы', 'букет',
     'шоколад', 'конфет', 'десерт', 'торт', 'моти', 'гипс', 'глина',
-    'исполнителей с отзывами', 'специалистов и организации', 'выбирайте лучших',
-    'предлагает услуги', 'оказываем услуги', 'собственное производство',
-    'наша компания', 'мы предлагаем', 'рассчитаем стоимость', 'выезд на замер',
-    'опыт работы', 'наличный и безналичный', 'под ключ', 'вырезаем', 'изготавливаем',
-    'в наличии на складе', 'купить фанеру', 'доставка от 1 дня', 'прайс',
-    'руб/м', 'р/м', '₽ / метр', 'от 50 ₽', 'от 100 ₽', 'от 1 000 ₽',
-    '+7 (495)', '+7(495)', 'в москве', 'санкт-петербург', 'нижнего новгорода',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024'
 ]
 
@@ -66,8 +54,7 @@ BAD_DOMAINS = [
     '2gis.ru', 'yandex.ru/maps', 'uslugi.yandex.ru', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
     'youtube.com', 'rutube.ru', 'avito.ru', 'lemanapro.ru',
-    'instagram.com', 'pikabu.ru', 'nn.ru', 'facade.ru', 'ventfasady.ru',
-    '/category', '/geo-ksdr/', '/catalogue/', '/catalog/'
+    'instagram.com', 'pikabu.ru', 'nn.ru', 'facade.ru', 'ventfasady.ru'
 ]
 
 def load_history():
@@ -82,13 +69,15 @@ def save_to_history(url):
 
 def send_telegram(message_text):
     try:
-        url = f"https://telegram.org{TG_BOT_TOKEN.strip()}/sendMessage"
-        payload = urllib.parse.urlencode({
-            "chat_id": TG_CHAT_ID.strip(),
+        host = "api.telegram.org"
+        path = "/bot" + TG_BOT_TOKEN.strip() + "/sendMessage"
+        url = "https://" + host + path
+        data = urllib.parse.urlencode({
+            "chat_id": str(TG_CHAT_ID).strip(),
             "text": message_text,
             "disable_web_page_preview": "true"
         }).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, method="POST")
+        req = urllib.request.Request(url, data=data, method="POST")
         with urllib.request.urlopen(req, timeout=15) as resp:
             if resp.status == 200:
                 print("Успешно доставлено в Telegram!")
@@ -119,34 +108,40 @@ def search_orders():
     found_count = 0
     checked_count = 0
 
-    with DDGS() as ddgs:
-        for category, queries in SEARCH_GROUPS.items():
-            for query in queries:
+    for category, queries in SEARCH_GROUPS.items():
+        for query in queries:
+            results = []
+            for b in ['lite', 'html', 'bing']:
                 try:
-                    results = list(ddgs.text(query, region='ru-ru', max_results=10))
-                    checked_count += len(results)
-                    print(f"Запрос '{query}': получено {len(results)} результатов")
-                    for r in results:
-                        url = r.get('href', '').strip()
-                        title = r.get('title', '').strip()
-                        body = r.get('body', '').strip()
-                        full_text = f"{title} {body}"
+                    with DDGS() as ddgs:
+                        results = list(ddgs.text(query, region='ru-ru', max_results=10, backend=b))
+                    if results:
+                        break
+                except Exception:
+                    continue
 
-                        if url and url not in seen_urls and is_valid_order(url, full_text):
-                            seen_urls.add(url)
-                            save_to_history(url)
-                            found_count += 1
-                            tg_msg = (
-                                f"[{category}]\n\n"
-                                f"{title}\n\n"
-                                f"{body[:240]}...\n\n"
-                                f"Открыть: {url}"
-                            )
-                            send_telegram(tg_msg)
-                            time.sleep(1.5)
-                except Exception as e:
-                    print(f"Пропуск запроса '{query}': {e}")
-                time.sleep(3.5)
+            checked_count += len(results)
+            print(f"Запрос '{query}': получено {len(results)} результатов")
+
+            for r in results:
+                url = r.get('href', '').strip()
+                title = r.get('title', '').strip()
+                body = r.get('body', '').strip()
+                full_text = f"{title} {body}"
+
+                if url and url not in seen_urls and is_valid_order(url, full_text):
+                    seen_urls.add(url)
+                    save_to_history(url)
+                    found_count += 1
+                    tg_msg = (
+                        f"[{category}]\n\n"
+                        f"{title}\n\n"
+                        f"{body[:240]}...\n\n"
+                        f"Открыть: {url}"
+                    )
+                    send_telegram(tg_msg)
+                    time.sleep(1.5)
+            time.sleep(2.0)
 
     summary = f"✅ Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} ссылок, найдено новых: {found_count}."
     print(summary)
