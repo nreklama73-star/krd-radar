@@ -2,7 +2,7 @@ import os
 import time
 import urllib.request
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from ddgs import DDGS
 
 TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
@@ -27,7 +27,6 @@ SEARCH_GROUPS = {
     ]
 }
 
-# Признаки живого заказчика или полезного чата
 DEMAND_MARKERS = [
     'ищу', 'нужн', 'требует', 'кто сделает', 'кто может', 'кто занимается',
     'посоветуйте', 'подскажите', 'где раскроить', 'где фрезернуть', 'вырезать',
@@ -35,36 +34,28 @@ DEMAND_MARKERS = [
     'дизайнер', 'прораб', 'подрядчик', 'субподряд', 'тендер'
 ]
 
-# Обязательная привязка к региону
 REGION_MARKERS = [
     'краснодар', 'крд', 'krd', 'краснодарск', 'юфо', 'динск', 'яблоновск', 'адыге'
 ]
 
-# Ваши профильные материалы и задачи
 REQUIRED_TOPICS = [
     'фрезеровк', 'раскро', 'композит', 'акп', 'кассет', 'фанер', 'акрил', 'пвх',
     'оргстекл', 'чпу', 'камн', 'камен', 'вентфасад', 'вентилируем', 'фасад',
     'дерев', 'столяр', 'стул', 'стол', 'менажниц', 'шкатулк', 'коробк', 'вывеск', 'реклам'
 ]
 
-# Жесткий отсев конкурентов, чужих регионов и ненужных материалов
 STOP_WORDS = [
-    # Непрофильные материалы и технологии
     'мдф', 'лдсп', 'дсп', 'металл', 'сталь', 'лазер', 'плазма', 'линолеум',
-    # Вакансии и продажа оборудования
     'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'швею', 'раскройщиц',
     'ремонт станков', 'купить станок', 'продам станок', 'стрип-пластик',
-    # Бытовой мусор
     'фитнес', 'массаж', 'тренажер', 'тренер', 'цветы', 'букет', 'черепушку',
     'шоколад', 'конфет', 'десерт', 'торт', 'моти', 'гипс', 'глина',
-    # Фразы-маркеры конкурентов и рекламных сайтов
     'исполнителей с отзывами', 'специалистов и организации', 'выбирайте лучших',
     'предлагает услуги', 'оказываем услуги', 'собственное производство',
     'наша компания', 'мы предлагаем', 'рассчитаем стоимость', 'выезд на замер',
     'опыт работы', 'наличный и безналичный', 'под ключ', 'вырезаем', 'изготавливаем',
     'в наличии на складе', 'купить фанеру', 'доставка от 1 дня', 'прайс',
     'руб/м', 'р/м', '₽ / метр', 'от 50 ₽', 'от 100 ₽', 'от 1 000 ₽',
-    # Чужие города и старые годы
     '+7 (495)', '+7(495)', 'в москве', 'санкт-петербург', 'нижнего новгорода',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024'
 ]
@@ -75,7 +66,7 @@ BAD_DOMAINS = [
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
     'youtube.com', 'rutube.ru', 'avito.ru', 'lemanapro.ru',
     'instagram.com', 'pikabu.ru', 'nn.ru', 'facade.ru', 'ventfasady.ru',
-    'vk.com/market', '/category', '/geo-ksdr/', '/catalogue/', '/catalog/'
+    '://vk.com', '/category', '/geo-ksdr/', '/catalogue/', '/catalog/'
 ]
 
 def load_history():
@@ -124,7 +115,8 @@ def is_valid_order(url, text):
     return has_region and has_topic and has_demand
 
 def search_orders():
-    print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Запуск сканирования...")
+    msk_time = datetime.now(timezone(timedelta(hours=3)))
+    print(f"[{msk_time.strftime('%H:%M:%S')} МСК] Запуск сканирования...")
     seen_urls = load_history()
     found_count = 0
     checked_count = 0
@@ -156,37 +148,12 @@ def search_orders():
                             time.sleep(1.5)
                 except Exception as e:
                     print(f"Пропуск запроса '{query}': {e}")
-                time.sleep(3.0)
+                time.sleep(2.5)
 
     summary = f"Радар КРД: проверено {checked_count} ссылок, найдено новых: {found_count}."
     print(summary)
     if found_count > 0:
         send_telegram(summary)
 
-def run_scheduler():
-    print("Запущен умный планировщик Радар КРД:")
-    print("- 09:00 - 12:00: проверка каждые 30 минут")
-    print("- 12:00 - 21:00: проверка каждые 2 часа")
-    print("- 21:00 - 09:00: ночной режим (ожидание)")
-
-    while True:
-        now = datetime.now()
-        hour = now.hour
-
-        if 9 <= hour < 12:
-            search_orders()
-            wait_seconds = 30 * 60  # 30 минут
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] Утренний режим: следующая проверка через 30 мин.")
-            time.sleep(wait_seconds)
-        elif 12 <= hour < 21:
-            search_orders()
-            wait_seconds = 120 * 60  # 2 часа
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] Дневной режим: следующая проверка через 2 часа.")
-            time.sleep(wait_seconds)
-        else:
-            # Ночной режим: проверяем время каждые 10 минут, чтобы ровно в 09:00 проснуться
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] Ночной режим (21:00–09:00). Сон 10 мин...")
-            time.sleep(10 * 60)
-
 if __name__ == "__main__":
-    run_scheduler()
+    search_orders()
