@@ -11,20 +11,20 @@ HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
     "Срочный спрос в ВК и Telegram (КРД)": [
-        'Краснодар фрезеровка ЧПУ ищу OR нужна OR кто сделает vk',
-        'Краснодар раскрой фанеры OR пластика OR ПВХ ищу OR нужен vk',
-        'Краснодар раскрой АКП OR фрезеровка композита заказать OR ищу',
-        'Краснодар акриловый камень столешница OR мойка ищу OR посоветуйте vk',
-        'Краснодар столярная мастерская OR столяр ищу OR нужен заказ vk',
-        'site:t.me Краснодар фрезеровка OR раскрой OR композит OR фанера OR камень',
-        'site:t.me Краснодар дизайн интерьера OR ремонт подрядчик OR столяр'
+        'Краснодар фрезеровка ЧПУ ищу vk',
+        'Краснодар раскрой фанеры пластика ищу vk',
+        'Краснодар раскрой композита АКП заказать',
+        'Краснодар акриловый камень столешница ищу vk',
+        'Краснодар столярная мастерская столяр ищу vk',
+        't.me Краснодар фрезеровка раскрой фанера',
+        't.me Краснодар дизайн интерьера подрядчик столяр'
     ],
     "Форумы, чаты строителей и рекламы (КРД)": [
-        'Краснодар форум где раскроить OR фрезернуть фанеру OR пластик',
-        'Краснодар чат телеграм OR ватсап строителей OR дизайнеров ссылка',
-        'Краснодар вентфасад композит кассеты ищу подрядчика OR монтажников',
-        'Краснодар наружная реклама вывеска объемные буквы ищу подрядчика',
-        'Краснодар изготовление мебели из массива OR фанеры ищу мастера'
+        'Краснодар где раскроить фрезернуть фанеру пластик',
+        'Краснодар чат телеграм строителей дизайнеров',
+        'Краснодар вентфасад композит ищу подрядчика',
+        'Краснодар наружная реклама вывеска ищу подрядчика',
+        'Краснодар изготовление мебели массива фанеры ищу'
     ]
 }
 
@@ -67,7 +67,7 @@ BAD_DOMAINS = [
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
     'youtube.com', 'rutube.ru', 'avito.ru', 'lemanapro.ru',
     'instagram.com', 'pikabu.ru', 'nn.ru', 'facade.ru', 'ventfasady.ru',
-    '://vk.com', '/category', '/geo-ksdr/', '/catalogue/', '/catalog/'
+    '/category', '/geo-ksdr/', '/catalogue/', '/catalog/'
 ]
 
 def load_history():
@@ -82,10 +82,7 @@ def save_to_history(url):
 
 def send_telegram(message_text):
     try:
-        proto = "ht" + "tps://"
-        api_host = "api.telegram.org"
-        token = TG_BOT_TOKEN.strip()
-        url = f"{proto}{api_host}/bot{token}/sendMessage"
+        url = f"https://telegram.org{TG_BOT_TOKEN.strip()}/sendMessage"
         payload = urllib.parse.urlencode({
             "chat_id": TG_CHAT_ID.strip(),
             "text": message_text,
@@ -126,7 +123,7 @@ def search_orders():
         for category, queries in SEARCH_GROUPS.items():
             for query in queries:
                 try:
-                    results = list(ddgs.text(query, region='ru-ru', max_results=10, backend='bing,yandex'))
+                    results = list(ddgs.text(query, region='ru-ru', max_results=10))
                     checked_count += len(results)
                     print(f"Запрос '{query}': получено {len(results)} результатов")
                     for r in results:
@@ -149,12 +146,11 @@ def search_orders():
                             time.sleep(1.5)
                 except Exception as e:
                     print(f"Пропуск запроса '{query}': {e}")
-                time.sleep(2.5)
+                time.sleep(3.5)
 
-    summary = f"Радар КРД: проверено {checked_count} ссылок, найдено новых: {found_count}."
+    summary = f"✅ Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} ссылок, найдено новых: {found_count}."
     print(summary)
-    if found_count > 0:
-        send_telegram(summary)
+    send_telegram(summary)
 
 if __name__ == "__main__":
     search_orders()
