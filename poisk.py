@@ -9,24 +9,29 @@ TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
+# Короткие точные запросы по 3-4 слова (именно они дали 158 ссылок и 13 заявок в запуске #9)
 SEARCH_GROUPS = {
-    "Профи.ру и Яндекс Услуги (Заказы КРД)": [
-        'site:profi.ru Краснодар фрезеровка раскрой акриловый камень столяр',
-        'site:uslugi.yandex.ru Краснодар фрезеровка раскрой чпу столяр'
+    "Профи.ру и Яндекс Услуги (КРД)": [
+        'site:profi.ru Краснодар фрезеровка чпу',
+        'site:profi.ru Краснодар акриловый камень',
+        'site:profi.ru Краснодар столяр фанера',
+        'site:uslugi.yandex.ru Краснодар фрезеровка раскрой',
+        'site:uslugi.yandex.ru Краснодар акриловый камень'
     ],
-    "Telegram и ВК (ЧПУ, АКП, Фасады КРД)": [
-        'site:t.me Краснодар фрезеровка раскрой композит фанера',
-        'site:t.me Краснодар акриловый камень столяр мастерская',
-        'site:vk.com Краснодар нужна фрезеровка раскрой фасадные кассеты'
+    "Telegram и ВК (ЧПУ, АКП, Фасады)": [
+        'site:t.me Краснодар фрезеровка раскрой',
+        'site:t.me Краснодар композит АКП',
+        'site:vk.com Краснодар фрезеровка раскрой',
+        'site:vk.com Краснодар фасадные кассеты'
     ],
-    "Instagram (Дизайнеры, Реклама, Ремонт КРД)": [
-        'site:instagram.com Краснодар фрезеровка вывески акриловый камень',
-        'site:instagram.com Краснодар дизайн интерьера ремонт'
+    "Instagram (Дизайнеры и Реклама КРД)": [
+        'site:instagram.com Краснодар фрезеровка',
+        'site:instagram.com Краснодар вывески буквы',
+        'site:instagram.com Краснодар акриловый камень'
     ],
-    "Дзен, Форумы и Биржи (ЮФО / КРД)": [
-        'site:dzen.ru Краснодар фрезеровка вентфасад композит',
-        'site:youdo.com Краснодар фрезеровка раскрой столяр',
-        '://whatsapp.com Краснодар строители ремонт реклама'
+    "Дзен и Биржи (ЮФО / КРД)": [
+        'site:dzen.ru Краснодар фрезеровка чпу',
+        'site:youdo.com Краснодар фрезеровка столяр'
     ]
 }
 
@@ -103,7 +108,7 @@ def is_valid_order(url, text):
     return has_topic and has_demand
 
 def search_orders():
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск быстрого сканирования...")
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск сканирования...")
     seen_urls = load_history()
     found_count = 0
     checked_count = 0
@@ -112,7 +117,7 @@ def search_orders():
         for category, queries in SEARCH_GROUPS.items():
             for query in queries:
                 try:
-                    results = list(ddgs.text(query, region='ru-ru', max_results=12, backend='lite'))
+                    results = list(ddgs.text(query, region='ru-ru', max_results=10))
                     checked_count += len(results)
                     print(f"Запрос '{query}': получено {len(results)} результатов")
                     for r in results:
