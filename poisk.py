@@ -10,6 +10,13 @@ TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
+    "Профи.ру и Яндекс Услуги (Заказы КРД)": [
+        'site:profi.ru Краснодар фрезеровка раскрой чпу',
+        'site:profi.ru Краснодар акриловый камень композит',
+        'site:profi.ru Краснодар столяр изделия из дерева фанеры',
+        'site:uslugi.yandex.ru Краснодар фрезеровка раскрой чпу',
+        'site:uslugi.yandex.ru Краснодар столярные работы акриловый камень'
+    ],
     "ЧПУ, АКП и Фасады (Телеграм и ВК)": [
         'site:t.me Краснодар нужна фрезеровка раскрой',
         'site:t.me Краснодар фрезеровка композита АКП',
@@ -46,7 +53,7 @@ DEMAND_MARKERS = [
     'ищу', 'нужн', 'требует', 'кто сделает', 'кто может', 'кто занимается',
     'посоветуйте', 'подскажите', 'где заказать', 'куплю', 'вырезать',
     'раскроить', 'фрезернуть', 'чат', 'группа', 'whatsapp', 'ватсап',
-    'дизайнер', 'прораб', 'заказ', 'проект', 'подрядчик', 'субподряд'
+    'дизайнер', 'прораб', 'заказ', 'проект', 'подрядчик', 'субподряд', 'задача', 'услуг'
 ]
 
 REQUIRED_TOPICS = [
@@ -66,7 +73,7 @@ STOP_WORDS = [
 
 BAD_DOMAINS = [
     'bing.com', 'googleadservices', 'yabs.yandex', 'doubleclick.net',
-    '2gis.ru', 'yandex.ru/maps', 'uslugi.yandex.ru', 'jsprav.ru',
+    '2gis.ru', 'yandex.ru/maps', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
     'youtube.com', 'rutube.ru'
 ]
@@ -83,11 +90,15 @@ def save_to_history(url):
 
 def send_telegram(message_text):
     try:
-        encoded_text = urllib.parse.quote(message_text)
-        base_url = f"https://telegram.org{TG_BOT_TOKEN}/sendMessage"
-        full_url = f"{base_url}?chat_id={TG_CHAT_ID}&text={encoded_text}"
-        urllib.request.urlopen(full_url, timeout=15)
-        print("Отправлено в Telegram!")
+        url = "https://telegram.org" + TG_BOT_TOKEN.strip() + "/sendMessage"
+        payload = urllib.parse.urlencode({
+            "chat_id": TG_CHAT_ID.strip(),
+            "text": message_text
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=payload)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status == 200:
+                print("Успешно доставлено в Telegram!")
     except Exception as e:
         print(f"Ошибка Telegram: {e}")
 
@@ -107,6 +118,16 @@ def is_valid_order(url, text):
 
     return has_topic and has_demand
 
+def query_with_fallback(ddgs, query):
+    for backend in ['auto', 'html', 'lite']:
+        try:
+            res = list(ddgs.text(query, region='ru-ru', max_results=12, backend=backend))
+            if res:
+                return res
+        except Exception:
+            time.sleep(2)
+    return []
+
 def search_orders():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск расширенного сканирования...")
     seen_urls = load_history()
@@ -116,34 +137,30 @@ def search_orders():
     with DDGS() as ddgs:
         for category, queries in SEARCH_GROUPS.items():
             for query in queries:
-                try:
-                    results = list(ddgs.text(query, region='ru-ru', max_results=12))
-                    checked_count += len(results)
-                    print(f"Запрос '{query}': получено {len(results)} результатов")
-                    for r in results:
-                        url = r.get('href', '').strip()
-                        title = r.get('title', '').strip()
-                        body = r.get('body', '').strip()
-                        full_text = f"{title} {body}"
+                results = query_with_fallback(ddgs, query)
+                checked_count += len(results)
+                print(f"Запрос '{query}': получено {len(results)} результатов")
+                for r in results:
+                    url = r.get('href', '').strip()
+                    title = r.get('title', '').strip()
+                    body = r.get('body', '').strip()
+                    full_text = f"{title} {body}"
 
-                        if url and url not in seen_urls and is_valid_order(url, full_text):
-                            seen_urls.add(url)
-                            save_to_history(url)
-                            found_count += 1
-                            tg_msg = (
-                                f"🔥 [{category}]\n\n"
-                                f"{title}\n\n"
-                                f"{body[:240]}...\n\n"
-                                f"🔗 Открыть: {url}"
-                            )
-                            send_telegram(tg_msg)
-                            time.sleep(1.5)
-                    time.sleep(2)
-                except Exception as e:
-                    print(f"Ошибка при поиске '{query}': {e}")
-                    time.sleep(3)
+                    if url and url not in seen_urls and is_valid_order(url, full_text):
+                        seen_urls.add(url)
+                        save_to_history(url)
+                        found_count += 1
+                        tg_msg = (
+                            f"[{category}]\n\n"
+                            f"{title}\n\n"
+                            f"{body[:240]}...\n\n"
+                            f"Открыть: {url}"
+                        )
+                        send_telegram(tg_msg)
+                        time.sleep(1.5)
+                time.sleep(4)
 
-    summary = f"📡 Радар КРД: проверено {checked_count} ссылок, найдено новых: {found_count}."
+    summary = f"Радар КРД: проверено {checked_count} ссылок, найдено новых: {found_count}."
     print(summary)
     send_telegram(summary)
 
