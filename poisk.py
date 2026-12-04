@@ -37,8 +37,8 @@ SEARCH_GROUPS = {
         'site:mastergrad.com Краснодар столяр фрезеровка'
     ],
     "Ссылки на чаты WhatsApp (Строители/Реклама КРД)": [
-        '://whatsapp.com Краснодар строители ремонт',
-        '://whatsapp.com Краснодар реклама вывески',
+        'chat.whatsapp.com Краснодар строители ремонт',
+        'chat.whatsapp.com Краснодар реклама вывески',
         'Краснодар чат ватсап строителей дизайнеров ссылка'
     ],
     "Столярка, Мебель и Биржи (YouDo)": [
@@ -90,12 +90,14 @@ def save_to_history(url):
 
 def send_telegram(message_text):
     try:
-        url = "https://telegram.org" + TG_BOT_TOKEN.strip() + "/sendMessage"
+        api_host = "api.telegram.org"
+        token = TG_BOT_TOKEN.strip()
+        url = f"https://{api_host}/bot{token}/sendMessage"
         payload = urllib.parse.urlencode({
             "chat_id": TG_CHAT_ID.strip(),
             "text": message_text
         }).encode("utf-8")
-        req = urllib.request.Request(url, data=payload)
+        req = urllib.request.Request(url, data=payload, method="POST")
         with urllib.request.urlopen(req, timeout=15) as resp:
             if resp.status == 200:
                 print("Успешно доставлено в Telegram!")
