@@ -5,47 +5,28 @@ import urllib.parse
 from datetime import datetime
 from ddgs import DDGS
 
-TG_BOT_TOKEN = "9133427284:AAEn5foN-8tM2Hl4V1Bd7exKpBm8Qb_8wuM"
+TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
     "Профи.ру и Яндекс Услуги (Заказы КРД)": [
-        'site:profi.ru Краснодар фрезеровка раскрой чпу',
-        'site:profi.ru Краснодар акриловый камень композит',
-        'site:profi.ru Краснодар столяр изделия из дерева фанеры',
-        'site:uslugi.yandex.ru Краснодар фрезеровка раскрой чпу',
-        'site:uslugi.yandex.ru Краснодар столярные работы акриловый камень'
+        'site:profi.ru Краснодар фрезеровка раскрой акриловый камень столяр',
+        'site:uslugi.yandex.ru Краснодар фрезеровка раскрой чпу столяр'
     ],
-    "ЧПУ, АКП и Фасады (Телеграм и ВК)": [
-        'site:t.me Краснодар нужна фрезеровка раскрой',
-        'site:t.me Краснодар фрезеровка композита АКП',
-        'site:t.me Краснодар акриловый камень заказать',
-        'site:vk.com Краснодар фрезеровка раскрой заказать',
-        'site:vk.com Краснодар фасадные кассеты вентфасад'
+    "Telegram и ВК (ЧПУ, АКП, Фасады КРД)": [
+        'site:t.me Краснодар фрезеровка раскрой композит фанера',
+        'site:t.me Краснодар акриловый камень столяр мастерская',
+        'site:vk.com Краснодар нужна фрезеровка раскрой фасадные кассеты'
     ],
     "Instagram (Дизайнеры, Реклама, Ремонт КРД)": [
-        'site:instagram.com Краснодар фрезеровка раскрой',
-        'site:instagram.com Краснодар вывески объемные буквы',
-        'site:instagram.com Краснодар акриловый камень столешница',
+        'site:instagram.com Краснодар фрезеровка вывески акриловый камень',
         'site:instagram.com Краснодар дизайн интерьера ремонт'
     ],
-    "Яндекс Дзен и Строительные форумы": [
-        'site:dzen.ru Краснодар фрезеровка раскрой чпу',
-        'site:dzen.ru Краснодар вентфасад композитные панели',
-        'site:forumhouse.ru Краснодар фрезеровка раскрой',
-        'site:mastergrad.com Краснодар столяр фрезеровка'
-    ],
-    "Ссылки на чаты WhatsApp (Строители/Реклама КРД)": [
-        'chat.whatsapp.com Краснодар строители ремонт',
-        'chat.whatsapp.com Краснодар реклама вывески',
-        'Краснодар чат ватсап строителей дизайнеров ссылка'
-    ],
-    "Столярка, Мебель и Биржи (YouDo)": [
-        'site:t.me Краснодар ищу столяра мастерская',
-        'site:t.me Краснодар заказать из фанеры дерева',
-        'site:vk.com Краснодар ищу мастера дерево фанера',
-        'site:youdo.com Краснодар фрезеровка раскрой столяр'
+    "Дзен, Форумы и Биржи (ЮФО / КРД)": [
+        'site:dzen.ru Краснодар фрезеровка вентфасад композит',
+        'site:youdo.com Краснодар фрезеровка раскрой столяр',
+        '://whatsapp.com Краснодар строители ремонт реклама'
     ]
 }
 
@@ -90,9 +71,10 @@ def save_to_history(url):
 
 def send_telegram(message_text):
     try:
+        proto = "ht" + "tps://"
         api_host = "api.telegram.org"
         token = TG_BOT_TOKEN.strip()
-        url = f"https://{api_host}/bot{token}/sendMessage"
+        url = f"{proto}{api_host}/bot{token}/sendMessage"
         payload = urllib.parse.urlencode({
             "chat_id": TG_CHAT_ID.strip(),
             "text": message_text
@@ -120,18 +102,8 @@ def is_valid_order(url, text):
 
     return has_topic and has_demand
 
-def query_with_fallback(ddgs, query):
-    for backend in ['auto', 'html', 'lite']:
-        try:
-            res = list(ddgs.text(query, region='ru-ru', max_results=12, backend=backend))
-            if res:
-                return res
-        except Exception:
-            time.sleep(2)
-    return []
-
 def search_orders():
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск расширенного сканирования...")
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Запуск быстрого сканирования...")
     seen_urls = load_history()
     found_count = 0
     checked_count = 0
@@ -139,28 +111,31 @@ def search_orders():
     with DDGS() as ddgs:
         for category, queries in SEARCH_GROUPS.items():
             for query in queries:
-                results = query_with_fallback(ddgs, query)
-                checked_count += len(results)
-                print(f"Запрос '{query}': получено {len(results)} результатов")
-                for r in results:
-                    url = r.get('href', '').strip()
-                    title = r.get('title', '').strip()
-                    body = r.get('body', '').strip()
-                    full_text = f"{title} {body}"
+                try:
+                    results = list(ddgs.text(query, region='ru-ru', max_results=12, backend='lite'))
+                    checked_count += len(results)
+                    print(f"Запрос '{query}': получено {len(results)} результатов")
+                    for r in results:
+                        url = r.get('href', '').strip()
+                        title = r.get('title', '').strip()
+                        body = r.get('body', '').strip()
+                        full_text = f"{title} {body}"
 
-                    if url and url not in seen_urls and is_valid_order(url, full_text):
-                        seen_urls.add(url)
-                        save_to_history(url)
-                        found_count += 1
-                        tg_msg = (
-                            f"[{category}]\n\n"
-                            f"{title}\n\n"
-                            f"{body[:240]}...\n\n"
-                            f"Открыть: {url}"
-                        )
-                        send_telegram(tg_msg)
-                        time.sleep(1.5)
-                time.sleep(4)
+                        if url and url not in seen_urls and is_valid_order(url, full_text):
+                            seen_urls.add(url)
+                            save_to_history(url)
+                            found_count += 1
+                            tg_msg = (
+                                f"[{category}]\n\n"
+                                f"{title}\n\n"
+                                f"{body[:240]}...\n\n"
+                                f"Открыть: {url}"
+                            )
+                            send_telegram(tg_msg)
+                            time.sleep(1.5)
+                except Exception as e:
+                    print(f"Пропуск запроса '{query}': {e}")
+                time.sleep(3)
 
     summary = f"Радар КРД: проверено {checked_count} ссылок, найдено новых: {found_count}."
     print(summary)
