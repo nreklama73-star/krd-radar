@@ -7,7 +7,6 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from ddgs import DDGS
 
-# Рекомендуется перевыпустить токен через @BotFather, так как он был опубликован в открытом виде
 TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
@@ -244,15 +243,9 @@ def search_orders():
             except Exception as e:
                 print(f"Ошибка при выполнении поиска '{query}': {e}")
 
-            time.sleep(3)
+            time.sleep(2)
 
     print(f"Сканирование завершено. Проверено записей: {checked_count}, найдено новых заказов: {found_count}.")
 
 if __name__ == "__main__":
-    CHECK_INTERVAL = 1800  # Интервал проверки в секундах (30 минут)
-
-    print("Парсер заказов ЧПУ/фрезеровки запущен...")
-    while True:
-        try:
-            search_orders()
-        except Exception as e:
+    search_orders()
