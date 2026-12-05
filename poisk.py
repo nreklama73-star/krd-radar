@@ -11,11 +11,11 @@ TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
-    "Промышленные биржи ЧПУ (РФ и КРД)": [
-        'site:zakaz-cnc.ru фрезеровка фанера пластик акрил',
-        'site:zakaz-cnc.ru раскрой композит АКП 3D фрезеровка',
-        'site:mashport.ru фрезерная обработка пластик дерево композит',
-        'site:glavsnab.net раскрой фанеры пластика ЧПУ'
+    "Биржи заказов ЧПУ (РФ и КРД)": [
+        'site:zakaz-cnc.ru заказ фрезеровка фанера пластик акрил',
+        'site:zakaz-cnc.ru заказ раскрой композит АКП 3D фрезеровка',
+        'site:mashport.ru/orders фрезерная резка пластик фанера композит',
+        'site:mashport.ru/orders раскрой ЧПУ акрил алюминий'
     ],
     "Коммерческие тендеры (КРД и край)": [
         'site:b2b-center.ru Краснодар вывески объемные буквы стенд',
@@ -29,8 +29,8 @@ SEARCH_GROUPS = {
     "Задания на YouDo и биржах (КРД)": [
         'site:youdo.com Краснодар резка фанеры пластика',
         'site:youdo.com Краснодар фрезеровка ЧПУ декор вывеска',
-        'site:fl.ru фрезерная резка ЧПУ фанера пластик',
-        'site:kwork.ru раскрой ЧПУ фанера пластик 3D модель'
+        'site:fl.ru/projects фрезерная резка ЧПУ фанера пластик',
+        'site:kwork.ru/projects раскрой ЧПУ фанера пластик 3D'
     ],
     "Живые запросы клиентов в ВК (КРД)": [
         'site:vk.com Краснодар ищу фрезеровка ЧПУ фанера пластик',
@@ -49,9 +49,8 @@ REGION_MARKERS = [
     'краснодар', 'крд', 'krd', 'краснодарск', 'динск', 'яблоновск', 'адыге', 'новороссийск', 'сочи', 'анапа'
 ]
 
-# Площадки, где заказы принимаются со всей РФ с отправкой ТК
 FEDERAL_CNC_PLATFORMS = [
-    'zakaz-cnc.ru', 'mashport.ru', 'glavsnab.net', 'fl.ru', 'kwork.ru'
+    'zakaz-cnc.ru', 'mashport.ru', 'fl.ru', 'kwork.ru'
 ]
 
 TOPIC_WORDS = [
@@ -63,7 +62,7 @@ TOPIC_WORDS = [
 CLIENT_INTENT_WORDS = [
     'ищу', 'нужен', 'нужна', 'нужны', 'требуется', 'посоветуйте',
     'подскажите', 'кто делает', 'кто может', 'кто вырежет', 'кто занимается',
-    'заказать', 'куплю', 'тендер', 'закупка', 'аукцион', 'задание', 'подрядчик', 'чертеж'
+    'заказать', 'куплю', 'тендер', 'закупка', 'аукцион', 'задание', 'подрядчик', 'чертеж', 'заказ №'
 ]
 
 TENDER_PLATFORMS = [
@@ -71,7 +70,6 @@ TENDER_PLATFORMS = [
     'rts-tender.ru', 'sberbank-ast.ru', 'tektorg.ru'
 ]
 
-# Исключаем МДФ, ДСП, сталь, ремонт станков, вакансии и витрины конкурентов
 STOP_WORDS = [
     'мдф', 'лдсп', 'дсп', 'резка плитки', 'резка керамогранита', 'черный металл', 'чермет', 'сварщик',
     'ремонт станков', 'купить станок', 'продам станок', 'пусконаладка', 'аренда станка',
@@ -80,11 +78,12 @@ STOP_WORDS = [
     'мцу', 'отключение', 'водоснабжен', 'электроэнерг', 'штормовое', 'дтп', 'пробк',
     'администраци', 'губернатор', 'мэр', 'полици', 'прокуратур', 'суд',
     'собственное производство', 'гарантией', 'доставка и монтаж продукции',
+    'подбор инструмента', 'подбор фрезы', 'статья', 'обзор оборудования',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'
 ]
 
 BAD_DOMAINS = [
-    'avito.ru', 'youla.ru', 'profi.ru', 'uslugi.yandex.ru',
+    'avito.ru', 'youla.ru', 'profi.ru', 'uslugi.yandex.ru', 'glavsnab.net',
     'googleadservices', 'yabs.yandex', 'doubleclick.net',
     '2gis.ru', 'yandex.ru/maps', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
@@ -143,6 +142,14 @@ def is_valid_order(url, text):
         if bad in url_lower:
             return False
 
+    # На mashport.ru пропускаем ТОЛЬКО раздел заказов (/orders/), статьи и товары блокируем
+    if 'mashport.ru' in url_lower and '/orders/' not in url_lower:
+        return False
+
+    # На fl.ru и kwork.ru пропускаем ТОЛЬКО проекты (/projects/)
+    if ('fl.ru' in url_lower or 'kwork.ru' in url_lower) and '/projects/' not in url_lower:
+        return False
+
     # На YouDo пропускаем только конкретные задания (/t123456)
     if 'youdo.com' in url_lower and not re.search(r'youdo\.com/t\d+', url_lower):
         return False
@@ -159,7 +166,6 @@ def is_valid_order(url, text):
     is_federal_cnc = any(site in url_lower for site in FEDERAL_CNC_PLATFORMS)
     has_region = any(reg in text_lower or reg in url_lower for reg in REGION_MARKERS)
 
-    # Для федеральных бирж ЧПУ регион не обязателен (работа с отправкой ТК), для остальных — строго КРД и край
     if not is_federal_cnc and not has_region:
         return False
 
@@ -171,7 +177,7 @@ def is_valid_order(url, text):
     is_youdo_task = bool(re.search(r'youdo\.com/t\d+', url_lower))
     has_intent = any(intent in text_lower for intent in CLIENT_INTENT_WORDS)
 
-    return is_tender or is_youdo_task or is_federal_cnc or has_intent
+    return is_tender or is_youdo_task or has_intent
 
 def search_orders():
     msk_time = datetime.now(timezone(timedelta(hours=3)))
