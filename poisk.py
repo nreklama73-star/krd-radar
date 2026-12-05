@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from ddgs import DDGS
 
+# Рекомендуется перевыпустить токен через @BotFather, так как он был опубликован в открытом виде
 TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
 TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
@@ -206,43 +207,52 @@ def search_orders():
 
     for category, queries in SEARCH_GROUPS.items():
         for query in queries:
-            results = []
-            for b in ['lite', 'html', 'bing']:
-                try:
-                    with DDGS() as ddgs:
-                        results = list(ddgs.text(query, region='ru-ru', timelimit='m', max_results=10, backend=b))
-                    if results:
-                        break
-                except Exception:
-                    continue
+            print(f"Поиск по запросу: {query}")
+            try:
+                with DDGS() as ddgs:
+                    results = list(ddgs.text(query, region='ru-ru', timelimit='w', max_results=15))
 
-            checked_count += len(results)
-            print(f"Запрос '{query}': получено {len(results)} результатов")
+                for res in results:
+                    checked_count += 1
+                    url = res.get('href', '').strip()
+                    title = res.get('title', '').strip()
+                    body = res.get('body', '').strip()
+                    full_text = f"{title} {body}"
 
-            for r in results:
-                url = r.get('href', '').strip()
-                title = r.get('title', '').strip()
-                body = r.get('body', '').strip()
-                full_text = f"{title} {body}"
+                    if not url or url in seen_urls:
+                        continue
 
-                if url and url not in seen_urls and is_valid_order(url, full_text):
+                    if not is_valid_order(url, full_text):
+                        continue
+
                     if not check_url_open_and_alive(url):
-                        print(f"Пропуск закрытого/битого поста: {url}")
-                        seen_urls.add(url)
-                        save_to_history(url)
                         continue
 
                     seen_urls.add(url)
                     save_to_history(url)
                     found_count += 1
-                    tg_msg = "[" + category + "]\n\n" + title + "\n\n" + body[:280] + "...\n\nОткрыть: " + url
+
+                    tg_msg = (
+                        f"[{category}]\n\n"
+                        f"{title}\n\n"
+                        f"{body[:300]}...\n\n"
+                        f"Ссылка: {url}"
+                    )
                     send_telegram(tg_msg)
                     time.sleep(1.5)
-            time.sleep(2.5)
 
-    summary = f"Радар КРД и Побережье ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} позиций, найдено целевых постов: {found_count}."
-    print(summary)
-    send_telegram(summary)
+            except Exception as e:
+                print(f"Ошибка при выполнении поиска '{query}': {e}")
+
+            time.sleep(3)
+
+    print(f"Сканирование завершено. Проверено записей: {checked_count}, найдено новых заказов: {found_count}.")
 
 if __name__ == "__main__":
-    search_orders()
+    CHECK_INTERVAL = 1800  # Интервал проверки в секундах (30 минут)
+
+    print("Парсер заказов ЧПУ/фрезеровки запущен...")
+    while True:
+        try:
+            search_orders()
+        except Exception as e:
