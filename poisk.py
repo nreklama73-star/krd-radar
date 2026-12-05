@@ -230,7 +230,6 @@ def search_orders():
             for b in ['lite', 'html', 'bing']:
                 try:
                     with DDGS() as ddgs:
-                        # timelimit='w' берёт только страницы за последнюю неделю, отсекая старый архив
                         results = list(ddgs.text(query, region='ru-ru', timelimit='w', max_results=10, backend=b))
                     if results:
                         break
@@ -257,3 +256,6 @@ def search_orders():
                     save_to_history(url)
                     found_count += 1
                     tg_msg = (
+                        f"🎯 [{category}]\n\n"
+                        f"{title}\n\n"
+                        f"{body[:280]}...\n\n"
