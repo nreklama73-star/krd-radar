@@ -137,17 +137,22 @@ def send_telegram(message_text):
         print(f"Ошибка Telegram: {e}")
 
 def is_valid_order(url, text):
-    url_lower = url.lower()
+    url_lower = url.lower().rstrip('/')
     for bad in BAD_DOMAINS:
         if bad in url_lower:
             return False
+
+    # Отсекаем пустые главные страницы сайтов без конкретного заказа/тендера
+    parsed = urllib.parse.urlparse(url_lower)
+    if not parsed.path or parsed.path == '/':
+        return False
 
     # На mashport.ru пропускаем ТОЛЬКО раздел заказов (/orders/), статьи и товары блокируем
     if 'mashport.ru' in url_lower and '/orders/' not in url_lower:
         return False
 
-    # На fl.ru и kwork.ru пропускаем ТОЛЬКО проекты (/projects/)
-    if ('fl.ru' in url_lower or 'kwork.ru' in url_lower) and '/projects/' not in url_lower:
+    # На fl.ru и kwork.ru пропускаем ТОЛЬКО конкретные проекты (/projects/123...)
+    if ('fl.ru' in url_lower or 'kwork.ru' in url_lower) and not re.search(r'/projects/\d+', url_lower):
         return False
 
     # На YouDo пропускаем только конкретные задания (/t123456)
@@ -155,7 +160,7 @@ def is_valid_order(url, text):
         return False
 
     # Во ВКонтакте пропускаем только посты на стене (wall-) или обсуждения (topic-)
-    if 'https://vk.com' in url_lower and not any(k in url_lower for k in ['wall-', 'wall', 'topic-']):
+    if 'vk.com' in url_lower and not any(k in url_lower for k in ['wall-', 'wall', 'topic-']):
         return False
 
     text_lower = text.lower()
