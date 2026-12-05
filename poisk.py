@@ -203,12 +203,7 @@ def check_fl_rss(seen_urls):
                 seen_urls.add(link)
                 save_to_history(link)
                 found += 1
-                tg_msg = (
-                    f"🔥 [Свежий заказ FL.ru]\n\n"
-                    f"{title}\n\n"
-                    f"{desc[:280]}...\n\n"
-                    f"Открыть: {link}"
-                )
+                tg_msg = "[Свежий заказ FL.ru]\n\n" + title + "\n\n" + desc[:280] + "...\n\nОткрыть: " + link
                 send_telegram(tg_msg)
                 time.sleep(1.2)
     except Exception as e:
@@ -255,7 +250,14 @@ def search_orders():
                     seen_urls.add(url)
                     save_to_history(url)
                     found_count += 1
-                    tg_msg = (
-                        f"🎯 [{category}]\n\n"
-                        f"{title}\n\n"
-                        f"{body[:280]}...\n\n"
+                    tg_msg = "[" + category + "]\n\n" + title + "\n\n" + body[:280] + "...\n\nОткрыть: " + url
+                    send_telegram(tg_msg)
+                    time.sleep(1.5)
+            time.sleep(2.5)
+
+    summary = f"Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} свежих позиций, найдено открытых заказов: {found_count}."
+    print(summary)
+    send_telegram(summary)
+
+if __name__ == "__main__":
+    search_orders()
