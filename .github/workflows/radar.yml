@@ -26,8 +26,6 @@ jobs:
 
       - name: Save history
         run: |
-         - name: Save history
-        run: |
           git config user.name "RadarBot"
           git config user.email "bot@radar.local"
           git add history.txt
