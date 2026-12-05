@@ -3,6 +3,7 @@ import re
 import time
 import urllib.request
 import urllib.parse
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from ddgs import DDGS
 
@@ -11,37 +12,29 @@ TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
-    "Биржи заказов ЧПУ (РФ и КРД)": [
-        'site:zakaz-cnc.ru заказ фрезеровка фанера пластик акрил',
-        'site:zakaz-cnc.ru заказ раскрой композит АКП 3D фрезеровка',
-        'site:mashport.ru/orders фрезерная резка пластик фанера композит',
-        'site:mashport.ru/orders раскрой ЧПУ акрил алюминий'
+    "Биржа заказов ЧПУ (zakaz-cnc.ru)": [
+        'site:zakaz-cnc.ru фрезеровка',
+        'site:zakaz-cnc.ru раскрой',
+        'site:zakaz-cnc.ru композит OR пластик OR фанера'
     ],
     "Коммерческие тендеры (КРД и край)": [
-        'site:b2b-center.ru Краснодар вывески объемные буквы стенд',
-        'site:b2b-center.ru Краснодар фасадные кассеты композит резка',
-        'site:zakupki.gov.ru Краснодар изготовление стендов табличек вывесок',
-        'site:roseltorg.ru Краснодар вывески оформление декор стенды',
-        'site:rts-tender.ru Краснодар вывески оформление декор стенды',
-        'site:fabrikant.ru Краснодар резка декор вывески стенды',
-        'site:tektorg.ru Краснодар вывески стенды оформление'
+        'site:b2b-center.ru Краснодар вывеска OR стенд OR композит',
+        'site:zakupki.gov.ru Краснодар вывески OR стенды OR таблички',
+        'site:roseltorg.ru Краснодар вывески OR декор OR стенды',
+        'site:rts-tender.ru Краснодар вывески OR декор OR стенды'
     ],
-    "Задания на YouDo и биржах (КРД)": [
-        'site:youdo.com Краснодар резка фанеры пластика',
-        'site:youdo.com Краснодар фрезеровка ЧПУ декор вывеска',
-        'site:fl.ru/projects фрезерная резка ЧПУ фанера пластик',
-        'site:kwork.ru/projects раскрой ЧПУ фанера пластик 3D'
+    "Задания на YouDo (КРД)": [
+        'site:youdo.com Краснодар резка',
+        'site:youdo.com Краснодар фрезеровка OR вывеска OR декор'
     ],
     "Живые запросы клиентов в ВК (КРД)": [
-        'site:vk.com Краснодар ищу фрезеровка ЧПУ фанера пластик',
-        'site:vk.com Краснодар кто вырежет из фанеры акрила пластика',
-        'site:vk.com Краснодар ищу подрядчика вывеска объемные буквы',
-        'site:vk.com Краснодар фотозона декор заказать изготовить'
+        'site:vk.com Краснодар ищу фрезеровка OR ЧПУ',
+        'site:vk.com Краснодар кто вырежет фанера OR пластик OR акрил',
+        'site:vk.com Краснодар ищу вывеска OR фотозона'
     ],
     "Чаты и каналы Telegram (КРД)": [
-        'site:t.me Краснодар ищу фрезеровка раскрой ЧПУ',
-        'site:t.me Краснодар ищу декор фотозона оформление',
-        'site:t.me Краснодар ищу подрядчика вывеска реклама'
+        'site:t.me Краснодар ищу фрезеровка OR ЧПУ OR раскрой',
+        'site:t.me Краснодар ищу вывеска OR декор'
     ]
 }
 
@@ -50,19 +43,19 @@ REGION_MARKERS = [
 ]
 
 FEDERAL_CNC_PLATFORMS = [
-    'zakaz-cnc.ru', 'mashport.ru', 'fl.ru', 'kwork.ru'
+    'zakaz-cnc.ru', 'fl.ru', 'kwork.ru'
 ]
 
 TOPIC_WORDS = [
     'фанер', 'резк', 'раскро', 'фрезер', 'чпу', 'акрил', 'оргстекл', 'пвх', 'пластик', 'композит', 'акп',
     'декор', 'фотозон', 'вывеск', 'букв', 'табличк', 'стенд', 'упаковк', 'коробк',
-    'сувенир', 'подарк', 'оформлен', 'витрин', 'медальниц', 'кассет', '3d', '3д'
+    'сувенир', 'оформлен', 'витрин', 'медальниц', 'кассет', '3d', '3д', 'макет', 'чертеж'
 ]
 
 CLIENT_INTENT_WORDS = [
     'ищу', 'нужен', 'нужна', 'нужны', 'требуется', 'посоветуйте',
     'подскажите', 'кто делает', 'кто может', 'кто вырежет', 'кто занимается',
-    'заказать', 'куплю', 'тендер', 'закупка', 'аукцион', 'задание', 'подрядчик', 'чертеж', 'заказ №'
+    'заказать', 'куплю', 'тендер', 'закупка', 'аукцион', 'задание', 'подрядчик', 'чертеж', 'заказ'
 ]
 
 TENDER_PLATFORMS = [
@@ -78,12 +71,12 @@ STOP_WORDS = [
     'мцу', 'отключение', 'водоснабжен', 'электроэнерг', 'штормовое', 'дтп', 'пробк',
     'администраци', 'губернатор', 'мэр', 'полици', 'прокуратур', 'суд',
     'собственное производство', 'гарантией', 'доставка и монтаж продукции',
-    'подбор инструмента', 'подбор фрезы', 'статья', 'обзор оборудования',
+    'заказ закрыт', 'находится в архиве', 'снят с публикации', 'прием заявок окончен',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'
 ]
 
 BAD_DOMAINS = [
-    'avito.ru', 'youla.ru', 'profi.ru', 'uslugi.yandex.ru', 'glavsnab.net',
+    'avito.ru', 'youla.ru', 'profi.ru', 'uslugi.yandex.ru', 'glavsnab.net', 'mashport.ru',
     'googleadservices', 'yabs.yandex', 'doubleclick.net',
     '2gis.ru', 'yandex.ru/maps', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
@@ -101,7 +94,7 @@ def save_to_history(url):
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(url + "\n")
 
-def is_url_alive(url):
+def check_url_open_and_alive(url):
     try:
         req = urllib.request.Request(
             url,
@@ -110,8 +103,17 @@ def is_url_alive(url):
                 'Accept-Language': 'ru-RU,ru;q=0.9'
             }
         )
-        with urllib.request.urlopen(req, timeout=7) as resp:
-            return resp.status in (200, 301, 302)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            if resp.status not in (200, 301, 302):
+                return False
+            html = resp.read(150000).decode('utf-8', errors='ignore').lower()
+            closed_markers = [
+                'заказ закрыт', 'заказ находится в архиве', 'проект снят с публикации',
+                'задание закрыто', 'задание отменено', 'прием заявок завершен', 'приём заявок окончен'
+            ]
+            if any(m in html for m in closed_markers):
+                return False
+            return True
     except urllib.error.HTTPError as e:
         if e.code in (403, 429):
             return True
@@ -142,24 +144,13 @@ def is_valid_order(url, text):
         if bad in url_lower:
             return False
 
-    # Отсекаем пустые главные страницы сайтов без конкретного заказа/тендера
     parsed = urllib.parse.urlparse(url_lower)
     if not parsed.path or parsed.path == '/':
         return False
 
-    # На mashport.ru пропускаем ТОЛЬКО раздел заказов (/orders/), статьи и товары блокируем
-    if 'mashport.ru' in url_lower and '/orders/' not in url_lower:
-        return False
-
-    # На fl.ru и kwork.ru пропускаем ТОЛЬКО конкретные проекты (/projects/123...)
-    if ('fl.ru' in url_lower or 'kwork.ru' in url_lower) and not re.search(r'/projects/\d+', url_lower):
-        return False
-
-    # На YouDo пропускаем только конкретные задания (/t123456)
     if 'youdo.com' in url_lower and not re.search(r'youdo\.com/t\d+', url_lower):
         return False
 
-    # Во ВКонтакте пропускаем только посты на стене (wall-) или обсуждения (topic-)
     if 'vk.com' in url_lower and not any(k in url_lower for k in ['wall-', 'wall', 'topic-']):
         return False
 
@@ -182,14 +173,56 @@ def is_valid_order(url, text):
     is_youdo_task = bool(re.search(r'youdo\.com/t\d+', url_lower))
     has_intent = any(intent in text_lower for intent in CLIENT_INTENT_WORDS)
 
-    return is_tender or is_youdo_task or has_intent
+    return is_tender or is_youdo_task or has_intent or ('zakaz-cnc.ru' in url_lower)
+
+def check_fl_rss(seen_urls):
+    found = 0
+    checked = 0
+    try:
+        req = urllib.request.Request(
+            "https://fl.ru",
+            headers={'User-Agent': 'Mozilla/5.0'}
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            xml_data = resp.read()
+        root = ET.fromstring(xml_data)
+        for item in root.findall('./channel/item'):
+            checked += 1
+            title = (item.findtext('title') or '').strip()
+            link = (item.findtext('link') or '').strip()
+            desc = re.sub(r'<[^>]+>', ' ', item.findtext('description') or '').strip()
+            full_text = f"{title} {desc}".lower()
+
+            if not link or link in seen_urls:
+                continue
+            if any(w in full_text for w in STOP_WORDS):
+                continue
+
+            cnc_triggers = ['чпу', 'фрезер', 'раскро', 'фанер', 'акрил', 'композит', 'вывеск', 'чертеж', '3d модел', '3д модел']
+            if any(t in full_text for t in cnc_triggers):
+                seen_urls.add(link)
+                save_to_history(link)
+                found += 1
+                tg_msg = (
+                    f"🔥 [Свежий заказ FL.ru]\n\n"
+                    f"{title}\n\n"
+                    f"{desc[:280]}...\n\n"
+                    f"Открыть: {link}"
+                )
+                send_telegram(tg_msg)
+                time.sleep(1.2)
+    except Exception as e:
+        print(f"Ошибка чтения RSS FL.ru: {e}")
+    return checked, found
 
 def search_orders():
     msk_time = datetime.now(timezone(timedelta(hours=3)))
     print(f"\n[{msk_time.strftime('%H:%M:%S')} МСК] Запуск сканирования...")
     seen_urls = load_history()
-    found_count = 0
-    checked_count = 0
+
+    rss_checked, rss_found = check_fl_rss(seen_urls)
+    found_count = rss_found
+    checked_count = rss_checked
 
     for category, queries in SEARCH_GROUPS.items():
         for query in queries:
@@ -197,14 +230,15 @@ def search_orders():
             for b in ['lite', 'html', 'bing']:
                 try:
                     with DDGS() as ddgs:
-                        results = list(ddgs.text(query, region='ru-ru', max_results=10, backend=b))
+                        # timelimit='w' берёт только страницы за последнюю неделю, отсекая старый архив
+                        results = list(ddgs.text(query, region='ru-ru', timelimit='w', max_results=10, backend=b))
                     if results:
                         break
                 except Exception:
                     continue
 
             checked_count += len(results)
-            print(f"Запрос '{query}': получено {len(results)} результатов")
+            print(f"Запрос '{query}': получено {len(results)} свежих результатов")
 
             for r in results:
                 url = r.get('href', '').strip()
@@ -213,26 +247,13 @@ def search_orders():
                 full_text = f"{title} {body}"
 
                 if url and url not in seen_urls and is_valid_order(url, full_text):
-                    if not is_url_alive(url):
-                        print(f"Пропуск битой ссылки: {url}")
+                    if not check_url_open_and_alive(url):
+                        print(f"Пропуск закрытого/битого заказа: {url}")
+                        seen_urls.add(url)
+                        save_to_history(url)
                         continue
 
                     seen_urls.add(url)
                     save_to_history(url)
                     found_count += 1
                     tg_msg = (
-                        f"🎯 [{category}]\n\n"
-                        f"{title}\n\n"
-                        f"{body[:280]}...\n\n"
-                        f"Открыть: {url}"
-                    )
-                    send_telegram(tg_msg)
-                    time.sleep(1.5)
-            time.sleep(2.5)
-
-    summary = f"✅ Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} ссылок, найдено новых: {found_count}."
-    print(summary)
-    send_telegram(summary)
-
-if __name__ == "__main__":
-    search_orders()
