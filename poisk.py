@@ -24,14 +24,16 @@ SEARCH_GROUPS = {
         'site:t.me Сочи OR Краснодар дизайнер ищу производство OR раскрой OR 3D'
     ],
     "Отели на ремонте к сезону (Побережье)": [
-        'site:vk.com Анапа OR Геленджик OR Сочи отель OR гостиница ремонт OR обновление',
-        'site:t.me Анапа OR Геленджик OR Сочи гостиница ремонт OR реконструкция'
+        'site:vk.com Анапа OR Геленджик OR Сочи отель OR гостиница ищу подрядчика ремонт OR фасад',
+        'site:t.me Анапа OR Геленджик OR Сочи гостиница ищу ремонт OR реконструкция OR вывеска'
     ],
     "Прямые заказы на YouDo (Край)": [
         'site:youdo.com Краснодар OR Сочи резка OR фрезеровка',
         'site:youdo.com Краснодар OR Анапа вывеска OR декор OR фасад'
     ]
 }
+
+ALLOWED_DOMAINS = ('vk.com', 't.me', 'youdo.com', 'fl.ru')
 
 REGION_MARKERS = [
     'краснодар', 'крд', 'krd', 'краснодарск', 'сочи', 'адлер', 'анапа', 'геленджик',
@@ -47,7 +49,7 @@ TOPIC_WORDS = [
 CLIENT_INTENT_WORDS = [
     'ищу', 'нужен', 'нужна', 'нужны', 'требуется', 'посоветуйте',
     'подскажите', 'кто делает', 'кто может', 'кто вырежет', 'кто занимается',
-    'заказать', 'подрядчик', 'производство', 'цех', 'ремонт', 'обновлен', 'реконструкц'
+    'заказать', 'подрядчик', 'производство', 'цех', 'обновлен', 'реконструкц'
 ]
 
 STOP_WORDS = [
@@ -59,17 +61,8 @@ STOP_WORDS = [
     'администраци', 'губернатор', 'мэр', 'полици', 'прокуратур', 'суд',
     'тендер', '44-фз', '223-фз', 'аукцион', 'госзакупк',
     'собственное производство', 'гарантией', 'доставка и монтаж продукции',
+    'забронировать', 'посуточно', 'снять номер', 'завтрак включен',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'
-]
-
-BAD_DOMAINS = [
-    'avito.ru', 'youla.ru', 'profi.ru', 'uslugi.yandex.ru', 'glavsnab.net', 'mashport.ru',
-    'zakupki.gov.ru', 'roseltorg.ru', 'b2b-center.ru', 'fabrikant.ru', 'rts-tender.ru', 'tektorg.ru',
-    'googleadservices', 'yabs.yandex', 'doubleclick.net',
-    '2gis.ru', 'yandex.ru/maps', 'jsprav.ru',
-    'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
-    'youtube.com', 'rutube.ru', 'lemanapro.ru', 'wildberries.ru', 'ozon.ru',
-    'instagram.com', 'pikabu.ru', 'dzen.ru'
 ]
 
 def load_history():
@@ -128,18 +121,20 @@ def send_telegram(message_text):
 
 def is_valid_order(url, text):
     url_lower = url.lower().rstrip('/')
-    for bad in BAD_DOMAINS:
-        if bad in url_lower:
-            return False
-
     parsed = urllib.parse.urlparse(url_lower)
+    domain = parsed.netloc.replace('www.', '')
+
+    # Пропускаем ТОЛЬКО разрешенные площадки (отсекает Ostrovok, Avito и любые сайты-каталоги)
+    if not any(domain == d or domain.endswith('.' + d) for d in ALLOWED_DOMAINS):
+        return False
+
     if not parsed.path or parsed.path == '/':
         return False
 
-    if 'youdo.com' in url_lower and not re.search(r'youdo\.com/t\d+', url_lower):
+    if 'youdo.com' in domain and not re.search(r'youdo\.com/t\d+', url_lower):
         return False
 
-    if 'vk.com' in url_lower and not any(k in url_lower for k in ['wall-', 'wall', 'topic-']):
+    if 'vk.com' in domain and not any(k in url_lower for k in ['wall-', 'wall', 'topic-']):
         return False
 
     text_lower = text.lower()
