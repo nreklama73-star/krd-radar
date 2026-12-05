@@ -12,55 +12,42 @@ TG_CHAT_ID = "1077059512"
 HISTORY_FILE = "history.txt"
 
 SEARCH_GROUPS = {
-    "Биржа заказов ЧПУ (zakaz-cnc.ru)": [
-        'site:zakaz-cnc.ru фрезеровка',
-        'site:zakaz-cnc.ru раскрой',
-        'site:zakaz-cnc.ru композит OR пластик OR фанера'
+    "Запросы фасадчиков и рекламщиков (Побережье и КРД)": [
+        'site:vk.com Краснодар OR Сочи OR Анапа фрезеровка композит OR АКП',
+        'site:vk.com Краснодар OR Геленджик OR Новороссийск ищу фрезеровка ЧПУ',
+        'site:t.me Краснодар OR Сочи фасадчик OR композит OR АКП фрезеровка',
+        'site:t.me Краснодар OR Анапа ищу вывеска OR объемные буквы OR раскрой'
     ],
-    "Коммерческие тендеры (КРД и край)": [
-        'site:b2b-center.ru Краснодар вывеска OR стенд OR композит',
-        'site:zakupki.gov.ru Краснодар вывески OR стенды OR таблички',
-        'site:roseltorg.ru Краснодар вывески OR декор OR стенды',
-        'site:rts-tender.ru Краснодар вывески OR декор OR стенды'
+    "Дизайнеры и декор для отелей (Юг)": [
+        'site:vk.com Сочи OR Анапа OR Геленджик дизайнер ищу подрядчика декор OR мебель',
+        'site:vk.com Краснодар дизайнер интерьера ищу ЧПУ OR столярка OR декор',
+        'site:t.me Сочи OR Краснодар дизайнер ищу производство OR раскрой OR 3D'
     ],
-    "Задания на YouDo (КРД)": [
-        'site:youdo.com Краснодар резка',
-        'site:youdo.com Краснодар фрезеровка OR вывеска OR декор'
+    "Отели на ремонте к сезону (Побережье)": [
+        'site:vk.com Анапа OR Геленджик OR Сочи отель OR гостиница ремонт OR обновление',
+        'site:t.me Анапа OR Геленджик OR Сочи гостиница ремонт OR реконструкция'
     ],
-    "Живые запросы клиентов в ВК (КРД)": [
-        'site:vk.com Краснодар ищу фрезеровка OR ЧПУ',
-        'site:vk.com Краснодар кто вырежет фанера OR пластик OR акрил',
-        'site:vk.com Краснодар ищу вывеска OR фотозона'
-    ],
-    "Чаты и каналы Telegram (КРД)": [
-        'site:t.me Краснодар ищу фрезеровка OR ЧПУ OR раскрой',
-        'site:t.me Краснодар ищу вывеска OR декор'
+    "Прямые заказы на YouDo (Край)": [
+        'site:youdo.com Краснодар OR Сочи резка OR фрезеровка',
+        'site:youdo.com Краснодар OR Анапа вывеска OR декор OR фасад'
     ]
 }
 
 REGION_MARKERS = [
-    'краснодар', 'крд', 'krd', 'краснодарск', 'динск', 'яблоновск', 'адыге', 'новороссийск', 'сочи', 'анапа'
-]
-
-FEDERAL_CNC_PLATFORMS = [
-    'zakaz-cnc.ru', 'fl.ru', 'kwork.ru'
+    'краснодар', 'крд', 'krd', 'краснодарск', 'сочи', 'адлер', 'анапа', 'геленджик',
+    'новороссийск', 'туапсе', 'лазаревск', 'джубг', 'кабардинк', 'динск', 'адыге'
 ]
 
 TOPIC_WORDS = [
     'фанер', 'резк', 'раскро', 'фрезер', 'чпу', 'акрил', 'оргстекл', 'пвх', 'пластик', 'композит', 'акп',
-    'декор', 'фотозон', 'вывеск', 'букв', 'табличк', 'стенд', 'упаковк', 'коробк',
-    'сувенир', 'оформлен', 'витрин', 'медальниц', 'кассет', '3d', '3д', 'макет', 'чертеж'
+    'декор', 'фотозон', 'вывеск', 'букв', 'табличк', 'стенд', 'кассет', 'фасад', 'ресепшен',
+    'перегородк', 'панел', '3d', '3д', 'отель', 'гостиниц', 'ремонт', 'реконструкц', 'дизайнер'
 ]
 
 CLIENT_INTENT_WORDS = [
     'ищу', 'нужен', 'нужна', 'нужны', 'требуется', 'посоветуйте',
     'подскажите', 'кто делает', 'кто может', 'кто вырежет', 'кто занимается',
-    'заказать', 'куплю', 'тендер', 'закупка', 'аукцион', 'задание', 'подрядчик', 'чертеж', 'заказ'
-]
-
-TENDER_PLATFORMS = [
-    'zakupki.gov.ru', 'roseltorg.ru', 'b2b-center.ru', 'fabrikant.ru',
-    'rts-tender.ru', 'sberbank-ast.ru', 'tektorg.ru'
+    'заказать', 'подрядчик', 'производство', 'цех', 'ремонт', 'обновлен', 'реконструкц'
 ]
 
 STOP_WORDS = [
@@ -70,13 +57,14 @@ STOP_WORDS = [
     'массаж', 'тренер', 'маникюр', 'наращивание', 'торт', 'моти',
     'мцу', 'отключение', 'водоснабжен', 'электроэнерг', 'штормовое', 'дтп', 'пробк',
     'администраци', 'губернатор', 'мэр', 'полици', 'прокуратур', 'суд',
+    'тендер', '44-фз', '223-фз', 'аукцион', 'госзакупк',
     'собственное производство', 'гарантией', 'доставка и монтаж продукции',
-    'заказ закрыт', 'находится в архиве', 'снят с публикации', 'прием заявок окончен',
     '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'
 ]
 
 BAD_DOMAINS = [
     'avito.ru', 'youla.ru', 'profi.ru', 'uslugi.yandex.ru', 'glavsnab.net', 'mashport.ru',
+    'zakupki.gov.ru', 'roseltorg.ru', 'b2b-center.ru', 'fabrikant.ru', 'rts-tender.ru', 'tektorg.ru',
     'googleadservices', 'yabs.yandex', 'doubleclick.net',
     '2gis.ru', 'yandex.ru/maps', 'jsprav.ru',
     'orgpage.ru', 'asktel.ru', 'regtorg.ru', 'zoon.ru', 'yell.ru',
@@ -109,7 +97,7 @@ def check_url_open_and_alive(url):
             html = resp.read(150000).decode('utf-8', errors='ignore').lower()
             closed_markers = [
                 'заказ закрыт', 'заказ находится в архиве', 'проект снят с публикации',
-                'задание закрыто', 'задание отменено', 'прием заявок завершен', 'приём заявок окончен'
+                'задание закрыто', 'задание отменено'
             ]
             if any(m in html for m in closed_markers):
                 return False
@@ -159,21 +147,18 @@ def is_valid_order(url, text):
         if word in text_lower:
             return False
 
-    is_federal_cnc = any(site in url_lower for site in FEDERAL_CNC_PLATFORMS)
     has_region = any(reg in text_lower or reg in url_lower for reg in REGION_MARKERS)
-
-    if not is_federal_cnc and not has_region:
+    if not has_region:
         return False
 
     has_topic = any(topic in text_lower for topic in TOPIC_WORDS)
     if not has_topic:
         return False
 
-    is_tender = any(site in url_lower for site in TENDER_PLATFORMS)
     is_youdo_task = bool(re.search(r'youdo\.com/t\d+', url_lower))
     has_intent = any(intent in text_lower for intent in CLIENT_INTENT_WORDS)
 
-    return is_tender or is_youdo_task or has_intent or ('zakaz-cnc.ru' in url_lower)
+    return is_youdo_task or has_intent
 
 def check_fl_rss(seen_urls):
     found = 0
@@ -203,7 +188,7 @@ def check_fl_rss(seen_urls):
                 seen_urls.add(link)
                 save_to_history(link)
                 found += 1
-                tg_msg = "[Свежий заказ FL.ru]\n\n" + title + "\n\n" + desc[:280] + "...\n\nОткрыть: " + link
+                tg_msg = "[Заказ FL.ru]\n\n" + title + "\n\n" + desc[:280] + "...\n\nОткрыть: " + link
                 send_telegram(tg_msg)
                 time.sleep(1.2)
     except Exception as e:
@@ -225,14 +210,14 @@ def search_orders():
             for b in ['lite', 'html', 'bing']:
                 try:
                     with DDGS() as ddgs:
-                        results = list(ddgs.text(query, region='ru-ru', timelimit='w', max_results=10, backend=b))
+                        results = list(ddgs.text(query, region='ru-ru', timelimit='m', max_results=10, backend=b))
                     if results:
                         break
                 except Exception:
                     continue
 
             checked_count += len(results)
-            print(f"Запрос '{query}': получено {len(results)} свежих результатов")
+            print(f"Запрос '{query}': получено {len(results)} результатов")
 
             for r in results:
                 url = r.get('href', '').strip()
@@ -242,7 +227,7 @@ def search_orders():
 
                 if url and url not in seen_urls and is_valid_order(url, full_text):
                     if not check_url_open_and_alive(url):
-                        print(f"Пропуск закрытого/битого заказа: {url}")
+                        print(f"Пропуск закрытого/битого поста: {url}")
                         seen_urls.add(url)
                         save_to_history(url)
                         continue
@@ -255,7 +240,7 @@ def search_orders():
                     time.sleep(1.5)
             time.sleep(2.5)
 
-    summary = f"Радар КРД ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} свежих позиций, найдено открытых заказов: {found_count}."
+    summary = f"Радар КРД и Побережье ({msk_time.strftime('%H:%M')} МСК): проверено {checked_count} позиций, найдено целевых постов: {found_count}."
     print(summary)
     send_telegram(summary)
 
