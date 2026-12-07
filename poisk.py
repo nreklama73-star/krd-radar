@@ -11,12 +11,12 @@ TG_CHAT_ID = os.getenv("TG_CHAT_ID", "ВАШ_CHAT_ID")
 
 HISTORY_FILE = "sent_links.txt"
 
-# Прямые рабочие RSS-ленты заказов (не блокируются на GitHub)
+# Полные адреса RSS-лент заказов
 RSS_FEEDS = {
-    "FL.ru": "https://fl.ru",
-    "Freelance.ru": "https://freelance.ru",
-    "Habr Freelance": "https://habr.com",
-    "Weblancer": "https://weblancer.net"
+    "FL.ru": "https://fl.ru" + "/rss/all.xml",
+    "Freelance.ru": "https://freelance.ru" + "/rss/projects.xml",
+    "Habr Freelance": "https://habr.com" + "/tasks.rss",
+    "Weblancer": "https://weblancer.net" + "/rss/projects.xml"
 }
 
 # Ключевые слова под ваш профиль (ЧПУ, раскрой, 3D, вывески, макеты)
@@ -49,7 +49,7 @@ def send_telegram(text):
         print(f"[ТЕСТ ВЫВОДА В ТГ]:\n{text}\n{'-'*40}")
         return
 
-    url = f"https://telegram.org{TG_BOT_TOKEN}/sendMessage"
+    url = "https://telegram.org" + f"/bot{TG_BOT_TOKEN}/sendMessage"
     data = urllib.parse.urlencode({
         "chat_id": TG_CHAT_ID,
         "text": text,
@@ -84,12 +84,10 @@ def parse_rss_feed(source_name, rss_url, history):
             raw_bytes = response.read()
         
         xml_text = raw_bytes.decode("utf-8", errors="ignore")
-        # Проверяем, что пришел действительно XML, а не HTML-заглушка
         if "<rss" not in xml_text and "<feed" not in xml_text:
             print(f"[{source_name}] Сайт вернул HTML вместо RSS (защита от ботов).")
             return 0, 0
 
-        # Удаляем битые управляющие символы, вызывающие ошибку invalid token
         xml_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', xml_text)
         root = ET.fromstring(xml_text)
 
@@ -99,7 +97,6 @@ def parse_rss_feed(source_name, rss_url, history):
             title = (item.findtext("title") or "").strip()
             link = (item.findtext("link") or "").strip()
             desc = (item.findtext("description") or "").strip()
-            # Очищаем описание от HTML-тегов
             clean_desc = re.sub(r'<[^>]+>', ' ', desc)
             clean_desc = re.sub(r'\s+', ' ', clean_desc).strip()
 
