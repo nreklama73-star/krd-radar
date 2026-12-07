@@ -1,47 +1,34 @@
 import os
 import re
-import time
-import json
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from ddgs import DDGS
 
 # ================= НАСТРОЙКИ =================
 TG_BOT_TOKEN = os.getenv("TG_BOT_TOKEN", "ВАШ_ТОКЕН_БОТА")
 TG_CHAT_ID = os.getenv("TG_CHAT_ID", "ВАШ_CHAT_ID")
-VK_SERVICE_TOKEN = os.getenv("VK_SERVICE_TOKEN", "")
 
 HISTORY_FILE = "sent_links.txt"
 
-# Естественные поисковые запросы без жесткого site:vk.com, который режет DuckDuckGo
-SEARCH_QUERIES = [
-    "вк Краснодар ищу фрезеровка ЧПУ",
-    "вк Краснодар ищу раскрой фанеры ПВХ",
-    "вк Сочи ищу фрезеровка ЧПУ композит",
-    "вк Краснодар ищу изготовление вывески",
-    "вк Краснодар ищу фотозона декор",
-    "site:t.me Краснодар фрезеровка ЧПУ",
-    "site:t.me Краснодар раскрой фанеры ПВХ",
-    "site:t.me Сочи фрезеровка композит АКП",
-    "site:t.me Краснодар изготовление вывески",
-    "youdo Краснодар фрезеровка раскрой",
-    "avito Краснодар услуги фрезеровки ЧПУ требуется"
-]
+# Прямые рабочие RSS-ленты заказов (не блокируются на GitHub)
+RSS_FEEDS = {
+    "FL.ru": "https://fl.ru",
+    "Freelance.ru": "https://freelance.ru",
+    "Habr Freelance": "https://habr.com",
+    "Weblancer": "https://weblancer.net"
+}
 
-# Ключевые слова (достаточно совпадения хотя бы одного)
+# Ключевые слова под ваш профиль (ЧПУ, раскрой, 3D, вывески, макеты)
 KEYWORDS = [
     "фрезеров", "раскро", "чпу", "фанер", "акрил", 
-    "оргстекл", "композит", "акп", "вывеск", "буквы", 
-    "короб", "фотозон", "декор", "резк"
+    "оргстекл", "композит", "акп", "вывеск", "объемные буквы", 
+    "световой короб", "фотозон", "декор", "artcam", "coreldraw", 
+    "rhino", "чертеж", "вектор", "макет", "3d модел", "фасад"
 ]
 
-# Города для фильтрации общих лент
-CITIES = ["краснодар", "сочи", "новороссийск", "анапа", "геленджик", "туапсе", "армавир", "адыге"]
-
-# Слова-исключения (явная реклама самих цехов)
-STOP_WORDS = ["услуги фрезеровки от", "собственное производство", "наш цех", "прайс-лист на фрезеровку"]
+# Слова-исключения
+STOP_WORDS = ["вакансия", "в штат", "ищем менеджера", "обучение", "курсы"]
 # =============================================
 
 
@@ -76,154 +63,76 @@ def send_telegram(text):
         print(f"Ошибка отправки в Telegram: {e}")
 
 
-def is_relevant(text, check_city=False):
+def is_relevant(text):
     text_lower = text.lower()
-    
-    for stop in STOP_WORDS:
-        if stop in text_lower:
-            return False
-
-    if not any(kw in text_lower for kw in KEYWORDS):
+    if any(stop in text_lower for stop in STOP_WORDS):
         return False
-
-    if check_city and not any(city in text_lower for city in CITIES):
-        return False
-
-    return True
+    return any(kw in text_lower for kw in KEYWORDS)
 
 
-def check_fl_rss(history):
-    """Чтение прямой XML-ленты заказов FL.ru"""
+def parse_rss_feed(source_name, rss_url, history):
     found = 0
     checked = 0
-    rss_url = "https://fl.ru"
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
     }
 
     try:
         req = urllib.request.Request(rss_url, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as response:
-            xml_text = response.read().decode("utf-8", errors="ignore")
+            raw_bytes = response.read()
         
-        # Очищаем возможные некорректные символы в XML
+        xml_text = raw_bytes.decode("utf-8", errors="ignore")
+        # Проверяем, что пришел действительно XML, а не HTML-заглушка
+        if "<rss" not in xml_text and "<feed" not in xml_text:
+            print(f"[{source_name}] Сайт вернул HTML вместо RSS (защита от ботов).")
+            return 0, 0
+
+        # Удаляем битые управляющие символы, вызывающие ошибку invalid token
         xml_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', xml_text)
         root = ET.fromstring(xml_text)
 
-        for item in root.findall("./channel/item"):
+        items = root.findall("./channel/item")
+        for item in items:
             checked += 1
-            title = item.findtext("title") or ""
-            link = item.findtext("link") or ""
-            desc = item.findtext("description") or ""
-            full_text = f"{title}\n{desc}"
+            title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            desc = (item.findtext("description") or "").strip()
+            # Очищаем описание от HTML-тегов
+            clean_desc = re.sub(r'<[^>]+>', ' ', desc)
+            clean_desc = re.sub(r'\s+', ' ', clean_desc).strip()
 
-            if link and link not in history:
-                if is_relevant(full_text, check_city=False):
-                    msg = f"🔥 Новый заказ на FL.ru:\n\n{title}\n\n🔗 {link}"
-                    send_telegram(msg)
-                    save_to_history(link)
-                    history.add(link)
-                    found += 1
+            full_text = f"{title} {clean_desc}"
+
+            if link and link not in history and is_relevant(full_text):
+                msg = f"🔥 Новый заказ ({source_name}):\n\n📌 {title}\n\n📝 {clean_desc[:300]}...\n\n🔗 {link}"
+                send_telegram(msg)
+                save_to_history(link)
+                history.add(link)
+                found += 1
+
     except Exception as e:
-        print(f"Ошибка чтения RSS FL.ru: {e}")
-
-    return checked, found
-
-
-def check_vk_api(history):
-    """Прямой поиск по стенам ВКонтакте через API"""
-    if not VK_SERVICE_TOKEN:
-        return 0, 0
-
-    found = 0
-    checked = 0
-    vk_queries = [
-        "Краснодар фрезеровка",
-        "Краснодар раскрой",
-        "Краснодар вывеска",
-        "Сочи фрезеровка"
-    ]
-
-    for q in vk_queries:
-        params = urllib.parse.urlencode({
-            "q": q,
-            "count": 20,
-            "access_token": VK_SERVICE_TOKEN,
-            "v": "5.199"
-        })
-        url = f"https://vk.com?{params}"
-
-        try:
-            with urllib.request.urlopen(url, timeout=10) as response:
-                data = json.loads(response.read().decode("utf-8"))
-
-            items = data.get("response", {}).get("items", [])
-            for post in items:
-                checked += 1
-                owner_id = post.get("owner_id")
-                post_id = post.get("id")
-                text = post.get("text", "")
-                link = f"https://vk.com{owner_id}_{post_id}"
-
-                if link not in history and is_relevant(text, check_city=True):
-                    short_text = text[:350] + ("..." if len(text) > 350 else "")
-                    msg = f"📢 Пост ВКонтакте ({q}):\n\n{short_text}\n\n🔗 {link}"
-                    send_telegram(msg)
-                    save_to_history(link)
-                    history.add(link)
-                    found += 1
-        except Exception as e:
-            print(f"Ошибка VK API по запросу '{q}': {e}")
-        
-        time.sleep(0.5)
-
-    return checked, found
-
-
-def check_web_search(history):
-    """Поиск через DuckDuckGo без жесткого лимита по времени"""
-    found = 0
-    checked = 0
-
-    with DDGS() as ddgs:
-        for query in SEARCH_QUERIES:
-            print(f"Поиск по запросу: {query}")
-            try:
-                # Убрали timelimit='w', чтобы поисковик не возвращал пустоту
-                results = list(ddgs.text(query, region="ru-ru", max_results=5))
-                for r in results:
-                    checked += 1
-                    link = r.get("href", "")
-                    title = r.get("title", "")
-                    body = r.get("body", "")
-                    full_text = f"{title} {body}"
-
-                    if link and link not in history and is_relevant(full_text, check_city=False):
-                        msg = f"🔎 Найдено в поиске:\n\n{title}\n{body[:250]}...\n\n🔗 {link}"
-                        send_telegram(msg)
-                        save_to_history(link)
-                        history.add(link)
-                        found += 1
-            except Exception as e:
-                print(f"Ошибка поиска '{query}': {e}")
-            
-            time.sleep(2)
+        print(f"Ошибка при чтении {source_name}: {e}")
 
     return checked, found
 
 
 def main():
     now = datetime.now().strftime("%H:%M:%S")
-    print(f"[{now}] Запуск сканирования...")
+    print(f"[{now}] Запуск сканирования лент заказов...")
     history = load_history()
 
-    c1, f1 = check_fl_rss(history)
-    c2, f2 = check_vk_api(history)
-    c3, f3 = check_web_search(history)
+    total_checked = 0
+    total_found = 0
 
-    total_checked = c1 + c2 + c3
-    total_found = f1 + f2 + f3
-    print(f"Сканирование завершено. Проверено записей: {total_checked}, найдено новых заказов: {total_found}.")
+    for name, url in RSS_FEEDS.items():
+        c, f = parse_rss_feed(name, url, history)
+        print(f"  -> {name}: проверено {c}, найдено {f}")
+        total_checked += c
+        total_found += f
+
+    print(f"Сканирование завершено. Всего проверено: {total_checked}, найдено новых: {total_found}.")
 
 
 if __name__ == "__main__":
