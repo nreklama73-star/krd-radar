@@ -1,71 +1,53 @@
 import os
-import re
 import time
+import json
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone, timedelta
+from datetime import datetime
 from ddgs import DDGS
 
-TG_BOT_TOKEN = "9133427284:AAEn5foN-8rM2Hl4V1Bd7exKpBm8Qb_8wuM"
-TG_CHAT_ID = "1077059512"
-HISTORY_FILE = "history.txt"
+# ================= НАСТРОЙКИ =================
+# Вставьте данные вашего Telegram-бота (или оставьте переменные окружения GitHub Secrets)
+TG_BOT_TOKEN = os.getenv("TG_BOT_TOKEN", "ВАШ_ТОКЕН_БОТА")
+TG_CHAT_ID = os.getenv("TG_CHAT_ID", "ВАШ_CHAT_ID")
 
-SEARCH_GROUPS = {
-    "Срочный раскрой и ЧПУ (КРД и Край)": [
-        'site:vk.com Краснодар OR Сочи ищу фрезеровка OR раскрой ЧПУ',
-        'site:vk.com Краснодар ищу раскрой фанера OR ПВХ OR акрил OR оргстекло',
-        'site:t.me Краснодар ищу фрезеровка OR раскрой ЧПУ срочно',
-        'site:t.me Краснодар OR Сочи ищу резка ПВХ OR акрил OR композит'
-    ],
-    "Фасадчики и рекламщики (горящие сроки)": [
-        'site:vk.com Краснодар OR Сочи OR Новороссийск фрезеровка композит OR АКП',
-        'site:t.me Краснодар OR Сочи фасадчик OR АКП OR композит фрезеровка',
-        'site:vk.com Краснодар OR Анапа ищу вывеска OR объемные буквы',
-        'site:t.me Краснодар ищу изготовление вывески OR световой короб'
-    ],
-    "Новогодний декор и фотозоны (аврал декабря)": [
-        'site:vk.com Краснодар OR Сочи ищу фотозона OR новогодний декор производство',
-        'site:vk.com Краснодар ищу вырезать из фанеры OR ПВХ декор OR фигуры',
-        'site:t.me Краснодар OR Сочи ищу фотозона OR декорации OR резка фанеры'
-    ],
-    "Прямые заказы на YouDo и Фрилансе": [
-        'site:youdo.com Краснодар OR Сочи резка OR фрезеровка OR раскрой',
-        'site:youdo.com Краснодар OR Анапа вывеска OR фотозона OR декор'
-    ]
-}
+# Сервисный ключ приложения VK (необязательно, но с ним поиск по ВК работает в реальном времени)
+VK_SERVICE_TOKEN = os.getenv("VK_SERVICE_TOKEN", "")
 
-ALLOWED_DOMAINS = ('vk.com', 't.me', 'youdo.com', 'fl.ru')
+# Файл для хранения уже отправленных ссылок
+HISTORY_FILE = "sent_links.txt"
 
-REGION_MARKERS = [
-    'краснодар', 'крд', 'krd', 'краснодарск', 'сочи', 'адлер', 'анапа', 'геленджик',
-    'новороссийск', 'туапсе', 'лазаревск', 'джубг', 'кабардинк', 'динск', 'адыге'
+# Простые и короткие поисковые запросы (без сложных OR)
+SEARCH_QUERIES = [
+    "site:vk.com Краснодар фрезеровка ЧПУ",
+    "site:vk.com Краснодар раскрой фанеры",
+    "site:vk.com Краснодар раскрой ПВХ акрил",
+    "site:vk.com Сочи фрезеровка ЧПУ",
+    "site:vk.com Краснодар изготовление вывески",
+    "site:vk.com Краснодар фотозона декор производство",
+    "site:t.me Краснодар фрезеровка ЧПУ",
+    "site:t.me Краснодар раскрой фанеры ПВХ",
+    "site:t.me Сочи фрезеровка композит АКП",
+    "site:t.me Краснодар изготовление вывески",
+    "site:youdo.com Краснодар фрезеровка раскрой",
+    "site:youdo.com Краснодар вывеска фотозона"
 ]
 
-TOPIC_WORDS = [
-    'фанер', 'резк', 'раскро', 'фрезер', 'чпу', 'акрил', 'оргстекл', 'пвх', 'пластик', 'композит', 'акп',
-    'декор', 'фотозон', 'вывеск', 'букв', 'табличк', 'стенд', 'кассет', 'фасад', 'ресепшен',
-    'перегородк', 'панел', 'новогодн', 'снежинк', 'короб', 'ширм'
+# Ключевые слова для прямого поиска по ВК и RSS
+KEYWORDS = [
+    "фрезеровка", "раскрой", "чпу", "фанер", "акрил", 
+    "оргстекл", "композит", "акп", "вывеск", "объемные буквы", 
+    "световой короб", "фотозон", "декор"
 ]
 
-CLIENT_INTENT_WORDS = [
-    'ищу', 'нужен', 'нужна', 'нужны', 'требуется', 'посоветуйте',
-    'подскажите', 'кто делает', 'кто может', 'кто вырежет', 'кто занимается',
-    'заказать', 'подрядчик', 'производство', 'цех', 'срочно', 'выручайте'
-]
+# Города для фильтрации (для общих лент вроде FL.ru)
+CITIES = ["краснодар", "сочи", "новороссийск", "анапа", "геленджик", "туапсе", "армавир", "адыге"]
 
-STOP_WORDS = [
-    'мдф', 'лдсп', 'дсп', 'резка плитки', 'резка керамогранита', 'черный металл', 'чермет', 'сварщик',
-    'ремонт станков', 'купить станок', 'продам станок', 'пусконаладка', 'аренда станка',
-    'вакансия', 'требуется оператор', 'ищу работу', 'резюме', 'требуется швея', 'требуется фрезеровщик',
-    'массаж', 'тренер', 'маникюр', 'наращивание', 'торт', 'моти',
-    'мцу', 'отключение', 'водоснабжен', 'электроэнерг', 'штормовое', 'дтп', 'пробк',
-    'администраци', 'губернатор', 'мэр', 'полици', 'прокуратур', 'суд',
-    'тендер', '44-фз', '223-фз', 'аукцион', 'госзакупк',
-    'собственное производство', 'гарантией', 'доставка и монтаж продукции',
-    'забронировать', 'посуточно', 'снять номер', 'завтрак включен',
-    '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'
-]
+# Слова-исключения (отсеиваем тех, кто сам предлагает услуги, а не ищет исполнителя)
+STOP_WORDS = ["услуги фрезеровки", "предлагаем раскрой", "собственное производство", "прайс-лист", "наш цех"]
+# =============================================
+
 
 def load_history():
     if not os.path.exists(HISTORY_FILE):
@@ -73,175 +55,185 @@ def load_history():
     with open(HISTORY_FILE, "r", encoding="utf-8") as f:
         return set(line.strip() for line in f if line.strip())
 
-def save_to_history(url):
+
+def save_to_history(link):
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
-        f.write(url + "\n")
+        f.write(link + "\n")
 
-def check_url_open_and_alive(url):
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                'Accept-Language': 'ru-RU,ru;q=0.9'
-            }
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            if resp.status not in (200, 301, 302):
-                return False
-            html = resp.read(150000).decode('utf-8', errors='ignore').lower()
-            closed_markers = [
-                'заказ закрыт', 'заказ находится в архиве', 'проект снят с публикации',
-                'задание закрыто', 'задание отменено'
-            ]
-            if any(m in html for m in closed_markers):
-                return False
-            return True
-    except urllib.error.HTTPError as e:
-        if e.code in (403, 429):
-            return True
-        return False
-    except Exception:
-        return False
 
-def send_telegram(message_text):
+def send_telegram(text):
+    if not TG_BOT_TOKEN or "ВАШ_" in TG_BOT_TOKEN:
+        print(f"[ТЕСТ ВЫВОДА В ТГ]:\n{text}\n{'-'*40}")
+        return
+
+    url = f"https://telegram.org{TG_BOT_TOKEN}/sendMessage"
+    data = urllib.parse.urlencode({
+        "chat_id": TG_CHAT_ID,
+        "text": text,
+        "disable_web_page_preview": True
+    }).encode("utf-8")
+
     try:
-        host = "api.telegram.org"
-        path = "/bot" + TG_BOT_TOKEN.strip() + "/sendMessage"
-        url = "https://" + host + path
-        data = urllib.parse.urlencode({
-            "chat_id": str(TG_CHAT_ID).strip(),
-            "text": message_text,
-            "disable_web_page_preview": "true"
-        }).encode("utf-8")
-        req = urllib.request.Request(url, data=data, method="POST")
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            if resp.status == 200:
-                print("Успешно доставлено в Telegram!")
+        req = urllib.request.Request(url, data=data)
+        urllib.request.urlopen(req, timeout=10)
     except Exception as e:
-        print(f"Ошибка Telegram: {e}")
+        print(f"Ошибка отправки в Telegram: {e}")
 
-def is_valid_order(url, text):
-    url_lower = url.lower().rstrip('/')
-    parsed = urllib.parse.urlparse(url_lower)
-    domain = parsed.netloc.replace('www.', '')
 
-    if not any(domain == d or domain.endswith('.' + d) for d in ALLOWED_DOMAINS):
-        return False
-
-    if not parsed.path or parsed.path == '/':
-        return False
-
-    if 'youdo.com' in domain and not re.search(r'youdo\.com/t\d+', url_lower):
-        return False
-
-    if 'vk.com' in domain and not any(k in url_lower for k in ['wall-', 'wall', 'topic-']):
-        return False
-
+def is_relevant(text, check_city=False):
     text_lower = text.lower()
-    for word in STOP_WORDS:
-        if word in text_lower:
+    
+    # Отсеиваем рекламу конкурентов
+    for stop in STOP_WORDS:
+        if stop in text_lower:
             return False
 
-    has_region = any(reg in text_lower or reg in url_lower for reg in REGION_MARKERS)
-    if not has_region:
+    # Проверяем наличие профильных слов
+    has_keyword = any(kw in text_lower for kw in KEYWORDS)
+    if not has_keyword:
         return False
 
-    has_topic = any(topic in text_lower for topic in TOPIC_WORDS)
-    if not has_topic:
-        return False
+    # Если нужно, проверяем привязку к городу
+    if check_city:
+        has_city = any(city in text_lower for city in CITIES)
+        if not has_city:
+            return False
 
-    is_youdo_task = bool(re.search(r'youdo\.com/t\d+', url_lower))
-    has_intent = any(intent in text_lower for intent in CLIENT_INTENT_WORDS)
+    return True
 
-    return is_youdo_task or has_intent
 
-def check_fl_rss(seen_urls):
+def check_fl_rss(history):
+    """Чтение RSS с FL.ru с заголовком браузера (решает ошибку 403)"""
     found = 0
     checked = 0
+    rss_url = "https://fl.ru"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    }
+
     try:
-        req = urllib.request.Request(
-            "https://fl.ru",
-            headers={'User-Agent': 'Mozilla/5.0'}
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            xml_data = resp.read()
+        req = urllib.request.Request(rss_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            xml_data = response.read()
+        
         root = ET.fromstring(xml_data)
-        for item in root.findall('./channel/item'):
+        for item in root.findall("./channel/item"):
             checked += 1
-            title = (item.findtext('title') or '').strip()
-            link = (item.findtext('link') or '').strip()
-            desc = re.sub(r'<[^>]+>', ' ', item.findtext('description') or '').strip()
-            full_text = f"{title} {desc}".lower()
+            title = item.findtext("title") or ""
+            link = item.findtext("link") or ""
+            desc = item.findtext("description") or ""
+            full_text = f"{title}\n{desc}"
 
-            if not link or link in seen_urls:
-                continue
-            if any(w in full_text for w in STOP_WORDS):
-                continue
-
-            cnc_triggers = ['чпу', 'фрезер', 'раскро', 'фанер', 'акрил', 'композит', 'вывеск', 'чертеж', '3d модел', '3д модел']
-            if any(t in full_text for t in cnc_triggers):
-                seen_urls.add(link)
-                save_to_history(link)
-                found += 1
-                tg_msg = "[Заказ FL.ru]\n\n" + title + "\n\n" + desc[:280] + "...\n\nОткрыть: " + link
-                send_telegram(tg_msg)
-                time.sleep(1.2)
+            if link and link not in history:
+                # На FL.ru ищем по ключевым словам (часто там удаленные заказы на макеты/раскрой)
+                if is_relevant(full_text, check_city=False):
+                    msg = f"🔥 Новый заказ на FL.ru:\n\n{title}\n\n🔗 {link}"
+                    send_telegram(msg)
+                    save_to_history(link)
+                    history.add(link)
+                    found += 1
     except Exception as e:
         print(f"Ошибка чтения RSS FL.ru: {e}")
+
     return checked, found
 
-def search_orders():
-    msk_time = datetime.now(timezone(timedelta(hours=3)))
-    print(f"\n[{msk_time.strftime('%H:%M:%S')} МСК] Запуск сканирования...")
-    seen_urls = load_history()
 
-    rss_checked, rss_found = check_fl_rss(seen_urls)
-    found_count = rss_found
-    checked_count = rss_checked
+def check_vk_api(history):
+    """Прямой поиск свежих постов ВКонтакте (работает в реальном времени)"""
+    if not VK_SERVICE_TOKEN:
+        return 0, 0
 
-    for category, queries in SEARCH_GROUPS.items():
-        for query in queries:
+    found = 0
+    checked = 0
+    vk_queries = [
+        "Краснодар фрезеровка",
+        "Краснодар раскрой фанеры",
+        "Краснодар вывеска изготовление",
+        "Сочи фрезеровка ЧПУ"
+    ]
+
+    for q in vk_queries:
+        params = urllib.parse.urlencode({
+            "q": q,
+            "count": 15,
+            "access_token": VK_SERVICE_TOKEN,
+            "v": "5.199"
+        })
+        url = f"https://vk.com?{params}"
+
+        try:
+            with urllib.request.urlopen(url, timeout=10) as response:
+                data = json.loads(response.read().decode("utf-8"))
+
+            items = data.get("response", {}).get("items", [])
+            for post in items:
+                checked += 1
+                owner_id = post.get("owner_id")
+                post_id = post.get("id")
+                text = post.get("text", "")
+                link = f"https://vk.com{owner_id}_{post_id}"
+
+                if link not in history and is_relevant(text, check_city=True):
+                    short_text = text[:350] + ("..." if len(text) > 350 else "")
+                    msg = f"📢 Свежий пост ВКонтакте ({q}):\n\n{short_text}\n\n🔗 {link}"
+                    send_telegram(msg)
+                    save_to_history(link)
+                    history.add(link)
+                    found += 1
+        except Exception as e:
+            print(f"Ошибка VK API по запросу '{q}': {e}")
+        
+        time.sleep(0.5)
+
+    return checked, found
+
+
+def check_web_search(history):
+    """Поиск через поисковик по упрощенным запросам"""
+    found = 0
+    checked = 0
+
+    with DDGS() as ddgs:
+        for query in SEARCH_QUERIES:
             print(f"Поиск по запросу: {query}")
             try:
-                with DDGS() as ddgs:
-                    results = list(ddgs.text(query, region='ru-ru', timelimit='w', max_results=15))
-
-                for res in results:
-                    checked_count += 1
-                    url = res.get('href', '').strip()
-                    title = res.get('title', '').strip()
-                    body = res.get('body', '').strip()
+                # Берем свежие результаты за последнюю неделю (timelimit='w')
+                results = list(ddgs.text(query, region="ru-ru", timelimit="w", max_results=5))
+                for r in results:
+                    checked += 1
+                    link = r.get("href", "")
+                    title = r.get("title", "")
+                    body = r.get("body", "")
                     full_text = f"{title} {body}"
 
-                    if not url or url in seen_urls:
-                        continue
-
-                    if not is_valid_order(url, full_text):
-                        continue
-
-                    if not check_url_open_and_alive(url):
-                        continue
-
-                    seen_urls.add(url)
-                    save_to_history(url)
-                    found_count += 1
-
-                    tg_msg = (
-                        f"[{category}]\n\n"
-                        f"{title}\n\n"
-                        f"{body[:300]}...\n\n"
-                        f"Ссылка: {url}"
-                    )
-                    send_telegram(tg_msg)
-                    time.sleep(1.5)
-
+                    if link and link not in history and is_relevant(full_text, check_city=False):
+                        msg = f"🔎 Найдено в поиске:\n\n{title}\n{body[:250]}...\n\n🔗 {link}"
+                        send_telegram(msg)
+                        save_to_history(link)
+                        history.add(link)
+                        found += 1
             except Exception as e:
-                print(f"Ошибка при выполнении поиска '{query}': {e}")
-
+                print(f"Ошибка поиска '{query}': {e}")
+            
+            # Небольшая пауза, чтобы поисковик не блокировал частые запросы
             time.sleep(2)
 
-    print(f"Сканирование завершено. Проверено записей: {checked_count}, найдено новых заказов: {found_count}.")
+    return checked, found
+
+
+def main():
+    now = datetime.now().strftime("%H:%M:%S")
+    print(f"[{now}] Запуск сканирования...")
+    history = load_history()
+
+    c1, f1 = check_fl_rss(history)
+    c2, f2 = check_vk_api(history)
+    c3, f3 = check_web_search(history)
+
+    total_checked = c1 + c2 + c3
+    total_found = f1 + f2 + f3
+    print(f"Сканирование завершено. Проверено записей: {total_checked}, найдено новых заказов: {total_found}.")
+
 
 if __name__ == "__main__":
-    search_orders()
+    main()
