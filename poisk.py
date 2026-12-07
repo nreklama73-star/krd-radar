@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -11,13 +12,20 @@ TG_CHAT_ID = os.getenv("TG_CHAT_ID", "ВАШ_CHAT_ID")
 
 HISTORY_FILE = "sent_links.txt"
 
-# Полные адреса RSS-лент заказов
+# Рабочие RSS-ленты
 RSS_FEEDS = {
-    "FL.ru": "https://fl.ru" + "/rss/all.xml",
-    "Freelance.ru": "https://freelance.ru" + "/rss/projects.xml",
-    "Habr Freelance": "https://habr.com" + "/tasks.rss",
-    "Weblancer": "https://weblancer.net" + "/rss/projects.xml"
+    "Habr Freelance": "https://habr.com" + "/tasks.rss"
 }
+
+# Список открытых Telegram-каналов с заказами (указывайте имена каналов без @)
+# Скрипт читает их через веб-версию без блокировок
+TG_CHANNELS = [
+    "freelance_birzha",
+    "normrabota",
+    "distantsiya",
+    "krd_reklama",
+    "reklama_krasnodar"
+]
 
 # Ключевые слова под ваш профиль (ЧПУ, раскрой, 3D, вывески, макеты)
 KEYWORDS = [
@@ -28,7 +36,7 @@ KEYWORDS = [
 ]
 
 # Слова-исключения
-STOP_WORDS = ["вакансия", "в штат", "ищем менеджера", "обучение", "курсы"]
+STOP_WORDS = ["вакансия", "в штат", "ищем менеджера", "обучение", "курсы", "услуги фрезеровки от"]
 # =============================================
 
 
@@ -74,25 +82,18 @@ def parse_rss_feed(source_name, rss_url, history):
     found = 0
     checked = 0
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
 
     try:
         req = urllib.request.Request(rss_url, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as response:
-            raw_bytes = response.read()
-        
-        xml_text = raw_bytes.decode("utf-8", errors="ignore")
-        if "<rss" not in xml_text and "<feed" not in xml_text:
-            print(f"[{source_name}] Сайт вернул HTML вместо RSS (защита от ботов).")
-            return 0, 0
+            xml_text = response.read().decode("utf-8", errors="ignore")
 
         xml_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', xml_text)
         root = ET.fromstring(xml_text)
 
-        items = root.findall("./channel/item")
-        for item in items:
+        for item in root.findall("./channel/item"):
             checked += 1
             title = (item.findtext("title") or "").strip()
             link = (item.findtext("link") or "").strip()
@@ -100,9 +101,7 @@ def parse_rss_feed(source_name, rss_url, history):
             clean_desc = re.sub(r'<[^>]+>', ' ', desc)
             clean_desc = re.sub(r'\s+', ' ', clean_desc).strip()
 
-            full_text = f"{title} {clean_desc}"
-
-            if link and link not in history and is_relevant(full_text):
+            if link and link not in history and is_relevant(f"{title} {clean_desc}"):
                 msg = f"🔥 Новый заказ ({source_name}):\n\n📌 {title}\n\n📝 {clean_desc[:300]}...\n\n🔗 {link}"
                 send_telegram(msg)
                 save_to_history(link)
@@ -115,9 +114,44 @@ def parse_rss_feed(source_name, rss_url, history):
     return checked, found
 
 
+def parse_tg_channel(channel_name, history):
+    """Чтение открытых Telegram-каналов через веб-версию t.me/s/"""
+    found = 0
+    checked = 0
+    url = "https://t.me" + f"/s/{channel_name}"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    }
+
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            html = response.read().decode("utf-8", errors="ignore")
+
+        # Ищем блоки сообщений и их ссылки
+        posts = re.findall(r'data-post="([^"]+)".*?tgme_widget_message_text[^>]*>(.*?)</div>', html, re.S)
+        for post_id, raw_text in posts:
+            checked += 1
+            link = "https://t.me" + f"/{post_id}"
+            clean_text = re.sub(r'<[^>]+>', ' ', raw_text)
+            clean_text = re.sub(r'\s+', ' ', clean_text).strip()
+
+            if link not in history and is_relevant(clean_text):
+                msg = f"📢 Заказ из Telegram (@{channel_name}):\n\n{clean_text[:350]}...\n\n🔗 {link}"
+                send_telegram(msg)
+                save_to_history(link)
+                history.add(link)
+                found += 1
+
+    except Exception as e:
+        print(f"Ошибка чтения канала @{channel_name}: {e}")
+
+    return checked, found
+
+
 def main():
     now = datetime.now().strftime("%H:%M:%S")
-    print(f"[{now}] Запуск сканирования лент заказов...")
+    print(f"[{now}] Запуск сканирования...")
     history = load_history()
 
     total_checked = 0
@@ -128,6 +162,13 @@ def main():
         print(f"  -> {name}: проверено {c}, найдено {f}")
         total_checked += c
         total_found += f
+
+    for channel in TG_CHANNELS:
+        c, f = parse_tg_channel(channel, history)
+        print(f"  -> TG @{channel}: проверено {c}, найдено {f}")
+        total_checked += c
+        total_found += f
+        time.sleep(1)
 
     print(f"Сканирование завершено. Всего проверено: {total_checked}, найдено новых: {total_found}.")
 
