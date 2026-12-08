@@ -1,34 +1,35 @@
-name: Krd Radar 24-7
+name: run-radar
 
 on:
-  workflow_dispatch:
   schedule:
-    # Каждые 30 минут с 08:00 до 21:00 МСК (05:00 - 18:00 UTC)
-    - cron: '0,30 5-18 * * *'
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
-  run-radar:
+  radar:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
-        run: pip install -U ddgs
-
       - name: Run python poisk.py
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
 
       - name: Save history
         run: |
-          git config user.name "RadarBot"
-          git config user.email "bot@radar.local"
-          git add history.txt
-          git diff --staged --quiet || git commit -m "Update history"
-          git pull --rebase
-          git push
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add sent_links.txt || true
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update history" && git push)
