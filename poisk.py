@@ -12,31 +12,38 @@ TG_CHAT_ID = os.getenv("TG_CHAT_ID", "ВАШ_CHAT_ID")
 
 HISTORY_FILE = "sent_links.txt"
 
-# Рабочие RSS-ленты
+# Рабочие RSS-ленты бирж заказов (3D, чертежи, вывески, макеты, производство)
 RSS_FEEDS = {
-    "Habr Freelance": "https://habr.com" + "/tasks.rss"
+    "Habr Freelance": "https://habr.com",
+    "Weblancer (3D и дизайн)": "https://weblancer.net"
 }
 
-# Список открытых Telegram-каналов с заказами (указывайте имена каналов без @)
-# Скрипт читает их через веб-версию без блокировок
+# Список открытых Telegram-каналов с заказами по Краснодару, стройке и рекламе (без @)
 TG_CHANNELS = [
-    "freelance_birzha",
+    "reklama_krasnodar",
+    "zakazy_krd",
+    "stroyka_krd",
+    "krd_stroika",
     "normrabota",
-    "distantsiya",
-    "krd_reklama",
-    "reklama_krasnodar"
+    "zakaz_reklama",
+    "design_zakaz",
+    "tender_stroy"
 ]
 
-# Ключевые слова под ваш профиль (ЧПУ, раскрой, 3D, вывески, макеты)
+# Ключевые слова под ваш профиль (ЧПУ, раскрой, композит, реклама, 3D, фасады)
 KEYWORDS = [
-    "фрезеров", "раскро", "чпу", "фанер", "акрил", 
-    "оргстекл", "композит", "акп", "вывеск", "объемные буквы", 
-    "световой короб", "фотозон", "декор", "artcam", "coreldraw", 
-    "rhino", "чертеж", "вектор", "макет", "3d модел", "фасад"
+    "фрезеров", "раскро", "чпу", "фанер", "акрил",
+    "оргстекл", "композит", "акп", "вывеск", "объемные буквы",
+    "световой короб", "фотозон", "декор", "artcam", "coreldraw",
+    "rhino", "чертеж", "вектор", "макет", "3d модел", "фасад",
+    "рекламн", "табличк", "стенд", "монтаж вывеск", "кассет"
 ]
 
-# Слова-исключения
-STOP_WORDS = ["вакансия", "в штат", "ищем менеджера", "обучение", "курсы", "услуги фрезеровки от"]
+# Слова-исключения (отсекаем вакансии в штат и лишние услуги)
+STOP_WORDS = [
+    "вакансия", "в штат", "ищем менеджера", "обучение", "курсы",
+    "услуги фрезеровки от", "резюме", "требуется продавец", "лдсп", "дсп"
+]
 # =============================================
 
 
@@ -57,7 +64,7 @@ def send_telegram(text):
         print(f"[ТЕСТ ВЫВОДА В ТГ]:\n{text}\n{'-'*40}")
         return
 
-    url = "https://telegram.org" + f"/bot{TG_BOT_TOKEN}/sendMessage"
+    url = f"https://telegram.org{TG_BOT_TOKEN}/sendMessage"
     data = urllib.parse.urlencode({
         "chat_id": TG_CHAT_ID,
         "text": text,
@@ -66,7 +73,7 @@ def send_telegram(text):
 
     try:
         req = urllib.request.Request(url, data=data)
-        urllib.request.urlopen(req, timeout=10)
+        urllib.request.urlopen(req, timeout=15)
     except Exception as e:
         print(f"Ошибка отправки в Telegram: {e}")
 
@@ -118,7 +125,7 @@ def parse_tg_channel(channel_name, history):
     """Чтение открытых Telegram-каналов через веб-версию t.me/s/"""
     found = 0
     checked = 0
-    url = "https://t.me" + f"/s/{channel_name}"
+    url = f"https://t.me{channel_name}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
@@ -128,11 +135,10 @@ def parse_tg_channel(channel_name, history):
         with urllib.request.urlopen(req, timeout=15) as response:
             html = response.read().decode("utf-8", errors="ignore")
 
-        # Ищем блоки сообщений и их ссылки
         posts = re.findall(r'data-post="([^"]+)".*?tgme_widget_message_text[^>]*>(.*?)</div>', html, re.S)
         for post_id, raw_text in posts:
             checked += 1
-            link = "https://t.me" + f"/{post_id}"
+            link = f"https://t.me{post_id}"
             clean_text = re.sub(r'<[^>]+>', ' ', raw_text)
             clean_text = re.sub(r'\s+', ' ', clean_text).strip()
 
@@ -150,7 +156,8 @@ def parse_tg_channel(channel_name, history):
 
 
 def main():
-    now = datetime.now().strftime("%H:%M:%S")
+    now_dt = datetime.now()
+    now = now_dt.strftime("%H:%M:%S")
     print(f"[{now}] Запуск сканирования...")
     history = load_history()
 
@@ -171,6 +178,12 @@ def main():
         time.sleep(1)
 
     print(f"Сканирование завершено. Всего проверено: {total_checked}, найдено новых: {total_found}.")
+
+    # Контрольный отчёт раз в сутки (около 12:00 по серверному времени / 15:00 МСК), чтобы вы знали, что робот жив
+    today_marker = f"heartbeat_{now_dt.strftime('%Y-%m-%d')}"
+    if total_found == 0 and now_dt.hour == 12 and today_marker not in history:
+        send_telegram(f"🤖 Заказ-радар на связи!\nСегодня проверено {total_checked} свежих объявлений на биржах и в Telegram. Подходящих заказов пока не было, продолжаю поиск.")
+        save_to_history(today_marker)
 
 
 if __name__ == "__main__":
