@@ -16,9 +16,7 @@ HISTORY_FILE = "sent_links.txt"
 
 # Рабочие RSS-ленты бирж заказов
 RSS_FEEDS = {
-        "Habr Freelance": "https://freelance." + "https://habr.com"
-}
-
+            "Habr Freelance": "https://freelance." + "habr" + ".com/tasks.rss"}
 # Прямые поисковые запросы горячего спроса по всему ВКонтакте (посты за последние сутки)
 VK_SEARCH_QUERIES = [
     "фрезеровка краснодар",
