@@ -4,19 +4,16 @@ import json
 import time
 import urllib.request
 import urllib.parse
-import xml.etree.ElementTree as ET
 from datetime import datetime
 
 # ================= НАСТРОЙКИ =================
-TG_BOT_TOKEN = os.getenv("TG_BOT_TOKEN", "")
-TG_CHAT_ID = os.getenv("TG_CHAT_ID", "")
-VK_TOKEN = os.getenv("VK_TOKEN", "")
+RAW_TOKEN = os.getenv("TG_BOT_TOKEN", "").strip()
+TG_BOT_TOKEN = RAW_TOKEN[3:] if RAW_TOKEN.lower().startswith("bot") else RAW_TOKEN
+TG_CHAT_ID = os.getenv("TG_CHAT_ID", "").strip()
+VK_TOKEN = os.getenv("VK_TOKEN", "").strip()
 
 HISTORY_FILE = "sent_links.txt"
 
-# Рабочие RSS-ленты бирж заказов
-RSS_FEEDS = {
-            "Habr Freelance": "https://freelance." + "habr" + ".com/tasks.rss"}
 # Прямые поисковые запросы горячего спроса по всему ВКонтакте (посты за последние сутки)
 VK_SEARCH_QUERIES = [
     "фрезеровка краснодар",
@@ -35,7 +32,8 @@ TG_CHANNELS = [
     "podrabotka_krasnodar",
     "shabashka_krd",
     "krasnodar_rabota_podrabotka",
-    "stroyka_krasnodar_chat"
+    "krd_rabota_podrabotka",
+    "rabota_krasnodar_vakansii_1"
 ]
 
 # Ключевые слова под ваш профиль (ЧПУ, раскрой, композит, вывески, 3D, фасады)
@@ -57,25 +55,22 @@ STOP_WORDS = [
 ]
 # =============================================
 
-
 def load_history():
     if not os.path.exists(HISTORY_FILE):
         return set()
     with open(HISTORY_FILE, "r", encoding="utf-8") as f:
         return set(line.strip() for line in f if line.strip())
 
-
 def save_to_history(link):
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(link + "\n")
 
-
 def send_telegram(text):
     if not TG_BOT_TOKEN or not TG_CHAT_ID:
         print(f"[ОШИБКА: НЕ ЗАДАНЫ СЕКРЕТЫ TG_BOT_TOKEN или TG_CHAT_ID В GITHUB]:\n{text}\n{'-'*40}")
-        return
+        return False
 
-    url = "https://api." + "telegram.org" + f"/bot{TG_BOT_TOKEN}/sendMessage"
+    url = "https://api." + "telegram" + ".org" + f"/bot{TG_BOT_TOKEN}/sendMessage"
     data = urllib.parse.urlencode({
         "chat_id": TG_CHAT_ID,
         "text": text,
@@ -86,9 +81,10 @@ def send_telegram(text):
         req = urllib.request.Request(url, data=data)
         urllib.request.urlopen(req, timeout=15)
         print("  [OK] Сообщение успешно отправлено в Telegram!")
+        return True
     except Exception as e:
         print(f"  [ОШИБКА ОТПРАВКИ В TELEGRAM]: {e}")
-
+        return False
 
 def is_relevant(text):
     text_lower = text.lower()
@@ -96,42 +92,41 @@ def is_relevant(text):
         return False
     return any(kw in text_lower for kw in KEYWORDS)
 
-
-def parse_rss_feed(source_name, rss_url, history):
+def parse_habr_html(history):
+    """Чтение свежих заказов напрямую со страницы Хабр Фриланс"""
     found = 0
     checked = 0
+    base_url = "https://freelance." + "habr" + ".com"
+    url = base_url + "/tasks"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
 
     try:
-        req = urllib.request.Request(rss_url, headers=headers)
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as response:
-            xml_text = response.read().decode("utf-8", errors="ignore")
+            html = response.read().decode("utf-8", errors="ignore")
 
-        xml_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', xml_text)
-        root = ET.fromstring(xml_text)
-
-        for item in root.findall("./channel/item"):
+        tasks = re.findall(r'<a[^>]+href="(/tasks/\d+)"[^>]*>(.*?)</a>', html, re.S)
+        for path, raw_title in tasks:
+            title = re.sub(r'<[^>]+>', ' ', raw_title)
+            title = re.sub(r'\s+', ' ', title).strip()
+            if not title or len(title) < 5:
+                continue
             checked += 1
-            title = (item.findtext("title") or "").strip()
-            link = (item.findtext("link") or "").strip()
-            desc = (item.findtext("description") or "").strip()
-            clean_desc = re.sub(r'<[^>]+>', ' ', desc)
-            clean_desc = re.sub(r'\s+', ' ', clean_desc).strip()
+            link = base_url + path
 
-            if link and link not in history and is_relevant(f"{title} {clean_desc}"):
-                msg = f"🔥 Новый заказ ({source_name}):\n\n📌 {title}\n\n📝 {clean_desc[:300]}...\n\n🔗 {link}"
-                send_telegram(msg)
-                save_to_history(link)
-                history.add(link)
-                found += 1
+            if link not in history and is_relevant(title):
+                msg = f"🔥 Новый заказ (Habr Freelance):\n\n📌 {title}\n\n🔗 {link}"
+                if send_telegram(msg):
+                    save_to_history(link)
+                    history.add(link)
+                    found += 1
 
     except Exception as e:
-        print(f"Ошибка при чтении {source_name}: {e}")
+        print(f"Ошибка при чтении Habr Freelance: {e}")
 
     return checked, found
-
 
 def search_vk_posts(history):
     """Поиск свежих постов с запросами заказчиков по всему ВКонтакте (за последние 24 часа)"""
@@ -141,7 +136,7 @@ def search_vk_posts(history):
 
     found = 0
     checked = 0
-    start_time = int(time.time()) - 86400  # Только посты за последние 24 часа
+    start_time = int(time.time()) - 86400
 
     for q in VK_SEARCH_QUERIES:
         params = urllib.parse.urlencode({
@@ -151,7 +146,7 @@ def search_vk_posts(history):
             "access_token": VK_TOKEN,
             "v": "5.199"
         })
-        url = "https://api." + "https://vk.com?" + params
+        url = "https://api." + "vk" + ".com/method/newsfeed.search?" + params
 
         try:
             req = urllib.request.Request(url)
@@ -168,14 +163,14 @@ def search_vk_posts(history):
                 owner_id = post.get("owner_id")
                 post_id = post.get("id")
                 text = post.get("text", "").strip()
-                link = "https://vk." + f"com/wall{owner_id}_{post_id}"
+                link = "https://vk" + f".com/wall{owner_id}_{post_id}"
 
                 if text and link not in history and not any(stop in text.lower() for stop in STOP_WORDS):
                     msg = f"🎯 Горячий запрос в ВК (по фразе «{q}»):\n\n{text[:380]}...\n\n🔗 {link}"
-                    send_telegram(msg)
-                    save_to_history(link)
-                    history.add(link)
-                    found += 1
+                    if send_telegram(msg):
+                        save_to_history(link)
+                        history.add(link)
+                        found += 1
 
         except Exception as e:
             print(f"Ошибка поиска ВК по '{q}': {e}")
@@ -184,9 +179,8 @@ def search_vk_posts(history):
 
     return checked, found
 
-
 def parse_tg_channel(channel_name, history):
-    """Чтение открытых Telegram-каналов через веб-версию t.me/s/"""
+    """Чтение открытых Telegram-каналов через веб-версию"""
     found = 0
     checked = 0
     url = "https://t." + "me" + f"/s/{channel_name}"
@@ -208,16 +202,15 @@ def parse_tg_channel(channel_name, history):
 
             if link not in history and is_relevant(clean_text):
                 msg = f"📢 Заказ из Telegram (@{channel_name}):\n\n{clean_text[:350]}...\n\n🔗 {link}"
-                send_telegram(msg)
-                save_to_history(link)
-                history.add(link)
-                found += 1
+                if send_telegram(msg):
+                    save_to_history(link)
+                    history.add(link)
+                    found += 1
 
     except Exception as e:
         print(f"Ошибка чтения канала @{channel_name}: {e}")
 
     return checked, found
-
 
 def main():
     now_dt = datetime.now()
@@ -225,19 +218,18 @@ def main():
     print(f"[{now}] Запуск сканирования...")
     history = load_history()
 
-    # Первое тестовое сообщение при обновлении скрипта, чтобы подтвердить связь с Telegram
-    if "bot_connected_v2" not in history:
-        send_telegram("✅ Заказ-радар обновлён и подключён! Теперь отслеживаю свежие заказы на биржах, в Telegram и поиске ВКонтакте по Краснодару.")
-        save_to_history("bot_connected_v2")
+    # Отправляем тестовое сообщение до тех пор, пока оно реально не дойдёт в Telegram
+    if "bot_connected_v3" not in history:
+        if send_telegram("✅ Заказ-радар подключён к вашему Telegram! Теперь все свежие заказы будут приходить прямо в этот чат."):
+            save_to_history("bot_connected_v3")
 
     total_checked = 0
     total_found = 0
 
-    for name, url in RSS_FEEDS.items():
-        c, f = parse_rss_feed(name, url, history)
-        print(f"  -> {name}: проверено {c}, найдено {f}")
-        total_checked += c
-        total_found += f
+    c_habr, f_habr = parse_habr_html(history)
+    print(f"  -> Habr Freelance: проверено {c_habr}, найдено {f_habr}")
+    total_checked += c_habr
+    total_found += f_habr
 
     c_vk, f_vk = search_vk_posts(history)
     print(f"  -> VK Поиск по стенам: проверено {c_vk}, найдено {f_vk}")
@@ -253,12 +245,11 @@ def main():
 
     print(f"Сканирование завершено. Всего проверено: {total_checked}, найдено новых: {total_found}.")
 
-    # Контрольный отчёт раз в сутки (около 12:00 по серверному времени / 15:00 МСК)
+    # Контрольный отчёт раз в сутки (в 15:00 по Москве)
     today_marker = f"heartbeat_{now_dt.strftime('%Y-%m-%d')}"
     if total_found == 0 and now_dt.hour == 12 and today_marker not in history:
-        send_telegram(f"🤖 Заказ-радар на связи!\nСегодня проверено {total_checked} свежих объявлений. Подходящих заказов пока не было, продолжаю поиск.")
-        save_to_history(today_marker)
-
+        if send_telegram(f"🤖 Заказ-радар на связи!\nСегодня проверено {total_checked} свежих объявлений. Подходящих заказов пока не было, продолжаю поиск."):
+            save_to_history(today_marker)
 
 if __name__ == "__main__":
     main()
