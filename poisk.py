@@ -14,7 +14,8 @@ def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
         print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
         return
-    url = f"https://telegram.org{BOT_TOKEN}/sendMessage"
+    tg_api = ".".join(["api", "telegram", "org"])
+    url = f"https://{tg_api}/bot{BOT_TOKEN}/sendMessage"
     data = urllib.parse.urlencode({
         "chat_id": CHAT_ID,
         "text": text,
@@ -49,8 +50,6 @@ def main():
     )
     print(summary)
 
-    # По расписанию при 0 заказов робот полностью молчит.
-    # Краткая диагностика придет ТОЛЬКО при ручном запуске кнопкой 'Run workflow'.
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and len(all_found) == 0:
         send_telegram(
             f"🛠 Тестовый запуск завершен.\n{summary}\n"
