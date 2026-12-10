@@ -2,7 +2,7 @@ name: run-radar
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -22,11 +22,11 @@ jobs:
 
       - name: Run python poisk.py
         env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          VK_TOKEN: ${{ secrets.VK_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python poisk.py
-      - name: Save history             
+
+      - name: Save history
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
