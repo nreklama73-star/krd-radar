@@ -41,7 +41,6 @@ def run_web_scout(seen):
             else:
                 continue
 
-            # Отсекаем общие навигационные ссылки разделов
             if full_link.rstrip("/") == base_domain.rstrip("/") or full_link.rstrip("/") == page_url.rstrip("/"):
                 continue
 
