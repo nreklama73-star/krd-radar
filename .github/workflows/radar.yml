@@ -26,10 +26,10 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
-
-      - name: Save history
+      - name: Save history             
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add sent_links.txt || true
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update history" && git push)
+          git add history.txt
+          git diff-index --quiet HEAD || git commit -m "Update history"
+          git push
