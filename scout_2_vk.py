@@ -43,7 +43,9 @@ def run_vk_scout(seen):
     found = []
     now_ts = int(time.time())
     min_ts = now_ts - MAX_AGE_HOURS * 3600
-    vk_api = "https://vk.com"
+    vk_api_host = ".".join(["api", "vk", "com"])
+    vk_web_host = ".".join(["vk", "com"])
+    vk_api = f"https://{vk_api_host}/method/newsfeed.search"
 
     all_queries = [(q, "Краснодар/Край") for q in LOCAL_QUERIES] + [(q, "РФ/СНГ/Удаленно") for q in REMOTE_QUERIES]
 
@@ -75,7 +77,7 @@ def run_vk_scout(seen):
             if not owner_id or not post_id or not text:
                 continue
 
-            link = f"https://vk.com{owner_id}_{post_id}"
+            link = f"https://{vk_web_host}/wall{owner_id}_{post_id}"
             if link in seen:
                 continue
 
