@@ -55,9 +55,8 @@ STOP_WORDS = [
     "генподряд", "оборотом от", "уличных светильников", "электромонтаж"
 ]
 
-MAX_AGE_HOURS = 48
+MAX_AGE_HOURS = 168
 HISTORY_FILE = "history.txt"
-
 
 def load_history():
     if not os.path.exists(HISTORY_FILE):
@@ -65,19 +64,15 @@ def load_history():
     with open(HISTORY_FILE, "r", encoding="utf-8") as f:
         return set(line.strip() for line in f if line.strip())
 
-
 def save_history(seen):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         for item in list(seen)[-1000:]:
             f.write(item + "\n")
 
-
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
-        print("ВНИМАНИЕ: Не заданы ключи бота в Settings -> Secrets!")
-        print(text)
-        print("-" * 40)
-        return
+        print("ОШИБКА: Пустой BOT_TOKEN или CHAT_ID!")
+        return False
     base = "https://" + "api.telegram.org" + "/bot"
     url = base + BOT_TOKEN + "/sendMessage"
     data = urllib.parse.urlencode({
@@ -87,10 +82,12 @@ def send_telegram(text):
     }).encode("utf-8")
     try:
         req = urllib.request.Request(url, data=data)
-        urllib.request.urlopen(req, timeout=15)
+        res = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
+        print("Успешная отправка в Telegram:", res[:120])
+        return True
     except Exception as e:
-        print(f"Ошибка отправки в Telegram: {e}")
-
+        print(f"ОШИБКА TELEGRAM: {e}")
+        return False
 
 def is_relevant(text):
     t = text.lower()
@@ -100,7 +97,6 @@ def is_relevant(text):
     has_action = any(root in t for root in ACTION_ROOTS)
     has_material = any(root in t for root in MATERIAL_ROOTS)
     return has_action and has_material
-
 
 def check_channel(channel, seen):
     prefix = "https://" + "t.me" + "/s/"
@@ -142,7 +138,6 @@ def check_channel(channel, seen):
 
     return found
 
-
 def check_rss(feed_url, seen):
     try:
         req = urllib.request.Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
@@ -173,7 +168,6 @@ def check_rss(feed_url, seen):
 
     return found
 
-
 def main():
     seen = load_history()
     total = 0
@@ -192,9 +186,11 @@ def main():
             total += 1
             time.sleep(1)
 
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        send_telegram(f"✅ Тест связи: радар работает исправно. Найдено новых заявок: {total}")
+
     save_history(seen)
     print(f"Проверка завершена. Найдено новых заявок: {total}")
-
 
 if __name__ == "__main__":
     main()
