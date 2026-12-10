@@ -9,36 +9,39 @@ BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 
 CHANNELS = [
-    "dizain_otdelka_krd",
-    "stroitelstvo_krasnodar",
-    "Krasnodar_stroj_master",
     "vsem_podryad",
     "metallportal",
-    "reklama_krasnodar",
-    "sochi_stroika_remont",
-    "gelendzhik_stroika",
-    "anapa_stroika_remont"
+    "zakaz_chpu",
+    "chpu_zakazy",
+    "zakazy_reklama",
+    "reklama_zakaz_rf",
+    "stroika_zakaz_krd",
+    "subpodryad_krd",
+    "dizain_otdelka_krd",
+    "stroitelstvo_krasnodar"
 ]
 
 ACTION_ROOTS = [
     "ищу", "нужен", "нужна", "нужно", "нужны", "требует", "подскаж",
     "кто делает", "кто может", "сделат", "изготов", "заказат",
     "раскро", "распил", "резк", "выреза", "пореза", "фрезер",
-    "согнут", "погнут", "гибк", "пазовк"
+    "согнут", "погнут", "гибк"
 ]
 
 MATERIAL_ROOTS = [
     "композит", "акп", "алюкобонд", "акрил", "оргстекл", "пвх",
     "пластик", "полистирол", "фанер", "массив", "искусственн",
-    "кассет", "фасад", "входн", "вывеск", "букв", "перегородк",
-    "подоконник", "столешниц", "светильник", "стенд", "чпу"
+    "кассет", "входн", "вывеск", "букв", "перегородк",
+    "подоконник", "столешниц", "стенд", "чпу", "3d"
 ]
 
 STOP_WORDS = [
     "продам", "продаю", "продажа", "остатк", "купить лист",
     "ваканси", "резюме", "ищу работу", "требуется оператор",
     "памятник", "ритуальн", "надгроб",
-    "мдф", "mdf", "дсп", "лдсп"
+    "мдф", "mdf", "дсп", "лдсп",
+    "москв", "московск", "санкт-петербург", "спб", "екатеринбург",
+    "генподряд", "оборотом от", "уличных светильников", "электромонтаж"
 ]
 
 MAX_AGE_HOURS = 48
@@ -46,6 +49,7 @@ MAX_AGE_HOURS = 48
 
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
+        print("ВНИМАНИЕ: Не заданы TELEGRAM_BOT_TOKEN или CHAT_ID!")
         print(text)
         print("-" * 40)
         return
