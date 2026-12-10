@@ -39,8 +39,8 @@ VK_QUERIES = [
 ]
 
 RSS_FEEDS = [
-    "https://" + "profi.ru" + "/rss/krasnodar/remont/",
-    "https://" + "www.remontnik.ru" + "/krasnodar/orders/rss/"
+    "https://" + ".".join(["profi", "ru"]) + "/rss/krasnodar/remont/",
+    "https://" + ".".join(["www", "remontnik", "ru"]) + "/krasnodar/orders/rss/"
 ]
 
 ACTION_ROOTS = [
@@ -95,8 +95,8 @@ def detect_category(text):
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
         return
-    base = "https://" + "api.telegram.org" + "/bot"
-    url = base + BOT_TOKEN + "/sendMessage"
+    tg_api = ".".join(["api", "telegram", "org"])
+    url = f"https://{tg_api}/bot{BOT_TOKEN}/sendMessage"
     data = urllib.parse.urlencode({
         "chat_id": CHAT_ID,
         "text": text,
@@ -118,8 +118,8 @@ def is_relevant(text):
     return has_action and has_material
 
 def check_channel(channel, seen):
-    prefix = "https://" + "t.me" + "/s/"
-    url = prefix + channel
+    tg_host = ".".join(["t", "me"])
+    url = f"https://{tg_host}/s/{channel}"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
@@ -136,8 +136,7 @@ def check_channel(channel, seen):
     now = datetime.now(timezone.utc)
 
     for post_id, dt_str, raw_text in blocks:
-        post_prefix = "https://" + "t.me" + "/"
-        link = post_prefix + post_id
+        link = f"https://{tg_host}/{post_id}"
         if link in seen:
             continue
 
@@ -164,7 +163,9 @@ def check_vk(seen):
     found = []
     now_ts = int(time.time())
     min_ts = now_ts - MAX_AGE_HOURS * 3600
-    vk_api = "https://" + "https://vk.com" + "/method/newsfeed.search"
+    vk_api_host = ".".join(["api", "vk", "com"])
+    vk_web_host = ".".join(["vk", "com"])
+    vk_api = f"https://{vk_api_host}/method/newsfeed.search"
 
     for q in VK_QUERIES:
         params = urllib.parse.urlencode({
@@ -178,7 +179,8 @@ def check_vk(seen):
             req = urllib.request.Request(f"{vk_api}?{params}")
             raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
             data = json.loads(raw)
-        except Exception:
+        except Exception as e:
+            print(f"Ошибка VK ({q}): {e}")
             continue
 
         items = data.get("response", {}).get("items", [])
@@ -189,8 +191,7 @@ def check_vk(seen):
             if not owner_id or not post_id or not text:
                 continue
 
-            vk_prefix = "https://" + "vk.com" + "/wall"
-            link = f"{vk_prefix}{owner_id}_{post_id}"
+            link = f"https://{vk_web_host}/wall{owner_id}_{post_id}"
             if link in seen:
                 continue
 
