@@ -30,12 +30,13 @@ MAX_AGE_HOURS = 48
 def run_tg_scout(seen):
     found = []
     now = datetime.now(timezone.utc)
+    tg_host = ".".join(["t", "me"])
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
     }
 
     for channel in CHANNELS:
-        url = f"https://t.me{channel}"
+        url = f"https://{tg_host}/s/{channel}"
         try:
             req = urllib.request.Request(url, headers=headers)
             html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
@@ -53,7 +54,7 @@ def run_tg_scout(seen):
                 continue
 
             post_id = post_match.group(1)
-            link = f"https://t.me{post_id}"
+            link = f"https://{tg_host}/{post_id}"
             if link in seen:
                 continue
 
