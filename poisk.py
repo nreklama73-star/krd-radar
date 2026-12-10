@@ -3,10 +3,11 @@ import re
 import time
 import urllib.request
 import urllib.parse
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
-BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("BOT_TOKEN") or ""
+CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("CHAT_ID") or ""
 
 CHANNELS = [
     "vsem_podryad",
@@ -18,7 +19,16 @@ CHANNELS = [
     "stroika_zakaz_krd",
     "subpodryad_krd",
     "dizain_otdelka_krd",
-    "stroitelstvo_krasnodar"
+    "stroitelstvo_krasnodar",
+    "reklama_krasnodar",
+    "sochi_stroika_remont",
+    "gelendzhik_stroika",
+    "anapa_stroika_remont"
+]
+
+RSS_FEEDS = [
+    "https://" + "profi.ru" + "/rss/krasnodar/remont/",
+    "https://" + "www.remontnik.ru" + "/krasnodar/orders/rss/"
 ]
 
 ACTION_ROOTS = [
@@ -40,16 +50,31 @@ STOP_WORDS = [
     "ваканси", "резюме", "ищу работу", "требуется оператор",
     "памятник", "ритуальн", "надгроб",
     "мдф", "mdf", "дсп", "лдсп",
+    "тендер", "44-фз", "223-фз", "госзакуп",
     "москв", "московск", "санкт-петербург", "спб", "екатеринбург",
     "генподряд", "оборотом от", "уличных светильников", "электромонтаж"
 ]
 
 MAX_AGE_HOURS = 48
+HISTORY_FILE = "history.txt"
+
+
+def load_history():
+    if not os.path.exists(HISTORY_FILE):
+        return set()
+    with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+        return set(line.strip() for line in f if line.strip())
+
+
+def save_history(seen):
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        for item in list(seen)[-1000:]:
+            f.write(item + "\n")
 
 
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
-        print("ВНИМАНИЕ: Не заданы TELEGRAM_BOT_TOKEN или CHAT_ID!")
+        print("ВНИМАНИЕ: Не заданы ключи бота в Settings -> Secrets!")
         print(text)
         print("-" * 40)
         return
@@ -77,14 +102,13 @@ def is_relevant(text):
     return has_action and has_material
 
 
-def check_channel(channel):
+def check_channel(channel, seen):
     prefix = "https://" + "t.me" + "/s/"
     url = prefix + channel
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
-    except Exception as e:
-        print(f"Не удалось открыть {channel}: {e}")
+    except Exception:
         return []
 
     blocks = re.findall(
@@ -97,6 +121,11 @@ def check_channel(channel):
     now = datetime.now(timezone.utc)
 
     for post_id, dt_str, raw_text in blocks:
+        post_prefix = "https://" + "t.me" + "/"
+        link = post_prefix + post_id
+        if link in seen:
+            continue
+
         try:
             post_dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
             if now - post_dt > timedelta(hours=MAX_AGE_HOURS):
@@ -108,23 +137,63 @@ def check_channel(channel):
         clean_text = re.sub(r"\s+", " ", clean_text).strip()
 
         if is_relevant(clean_text):
-            post_prefix = "https://" + "t.me" + "/"
-            link = post_prefix + post_id
-            found.append((link, clean_text[:450]))
+            seen.add(link)
+            found.append((f"Telegram ({channel})", link, clean_text[:450]))
+
+    return found
+
+
+def check_rss(feed_url, seen):
+    try:
+        req = urllib.request.Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+        xml_data = urllib.request.urlopen(req, timeout=20).read()
+        root = ET.fromstring(xml_data)
+    except Exception:
+        return []
+
+    found = []
+    for item in root.findall(".//item"):
+        title_el = item.find("title")
+        desc_el = item.find("description")
+        link_el = item.find("link")
+
+        title = title_el.text if title_el is not None and title_el.text else ""
+        desc = desc_el.text if desc_el is not None and desc_el.text else ""
+        link = link_el.text.strip() if link_el is not None and link_el.text else ""
+
+        if not link or link in seen:
+            continue
+
+        full_text = re.sub(r"<[^>]+>", " ", f"{title}. {desc}")
+        full_text = re.sub(r"\s+", " ", full_text).strip()
+
+        if is_relevant(full_text):
+            seen.add(link)
+            found.append(("Лента заказов Краснодар", link, full_text[:450]))
 
     return found
 
 
 def main():
+    seen = load_history()
     total = 0
+
     for ch in CHANNELS:
-        matches = check_channel(ch)
-        for link, snippet in matches:
-            msg = f"🔥 Новый потенциальный заказ ({ch}):\n\n{snippet}\n\n🔗 Ссылка: {link}"
+        for source, link, snippet in check_channel(ch, seen):
+            msg = f"🔥 Новый заказ [{source}]:\n\n{snippet}\n\n🔗 Ссылка: {link}"
             send_telegram(msg)
             total += 1
             time.sleep(1)
-    print(f"Проверка завершена. Найдено заявок: {total}")
+
+    for feed in RSS_FEEDS:
+        for source, link, snippet in check_rss(feed, seen):
+            msg = f"🔥 Новый заказ [{source}]:\n\n{snippet}\n\n🔗 Ссылка: {link}"
+            send_telegram(msg)
+            total += 1
+            time.sleep(1)
+
+    save_history(seen)
+    print(f"Проверка завершена. Найдено новых заявок: {total}")
 
 
 if __name__ == "__main__":
