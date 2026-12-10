@@ -3,7 +3,6 @@ import re
 import time
 import urllib.request
 import urllib.parse
-import json
 from datetime import datetime, timedelta, timezone
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
@@ -50,7 +49,8 @@ def send_telegram(text):
         print(text)
         print("-" * 40)
         return
-    url = f"https://telegram.org{BOT_TOKEN}/sendMessage"
+    base = "https://" + "api.telegram.org" + "/bot"
+    url = base + BOT_TOKEN + "/sendMessage"
     data = urllib.parse.urlencode({
         "chat_id": CHAT_ID,
         "text": text,
@@ -74,7 +74,8 @@ def is_relevant(text):
 
 
 def check_channel(channel):
-    url = f"https://t.me{channel}"
+    prefix = "https://" + "t.me" + "/s/"
+    url = prefix + channel
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
@@ -103,7 +104,8 @@ def check_channel(channel):
         clean_text = re.sub(r"\s+", " ", clean_text).strip()
 
         if is_relevant(clean_text):
-            link = f"https://t.me{post_id}"
+            post_prefix = "https://" + "t.me" + "/"
+            link = post_prefix + post_id
             found.append((link, clean_text[:450]))
 
     return found
