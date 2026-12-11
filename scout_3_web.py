@@ -1,13 +1,13 @@
+import re
 import time
 import urllib.request
-import xml.etree.ElementTree as ET
 from analyzer import clean_text, is_relevant, detect_category
 
 RSS_SOURCES = [
     ("FL.ru (Архитектура и 3D)", "https://fl.ru"),
     ("FL.ru (Инжиниринг и чертежи)", "https://fl.ru"),
     ("FL.ru (Дизайн и наружная реклама)", "https://fl.ru"),
-    ("Freelance.ru (Все заказы)", "https://freelance.ru")
+    ("Weblancer (Все заказы)", "https://weblancer.net")
 ]
 
 def run_web_scout(seen):
@@ -19,26 +19,26 @@ def run_web_scout(seen):
     for source_name, rss_url in RSS_SOURCES:
         try:
             req = urllib.request.Request(rss_url, headers=headers)
-            xml_data = urllib.request.urlopen(req, timeout=20).read()
-            root = ET.fromstring(xml_data)
+            raw_html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
         except Exception as e:
-            print(f"[Разведчик 3 - WEB] Ошибка RSS ({source_name}): {e}")
+            print(f"[Разведчик 3 - WEB] Ошибка загрузки ({source_name}): {e}")
             continue
 
-        for item in root.findall(".//item"):
-            title_el = item.find("title")
-            link_el = item.find("link")
-            desc_el = item.find("description")
+        items = re.findall(r"<item>(.*?)</item>", raw_html, re.S | re.I)
+        for item in items:
+            title_m = re.search(r"<title>(.*?)</title>", item, re.S | re.I)
+            link_m = re.search(r"<link>(.*?)</link>", item, re.S | re.I)
+            desc_m = re.search(r"<description>(.*?)</description>", item, re.S | re.I)
 
-            if title_el is None or link_el is None:
+            if not title_m or not link_m:
                 continue
 
-            link = (link_el.text or "").strip()
+            link = clean_text(link_m.group(1)).replace("<![CDATA[", "").replace("]]>", "").strip()
             if not link or link in seen:
                 continue
 
-            title = clean_text(title_el.text or "")
-            desc = clean_text(desc_el.text or "") if desc_el is not None else ""
+            title = clean_text(title_m.group(1).replace("<![CDATA[", "").replace("]]>", ""))
+            desc = clean_text(desc_m.group(1).replace("<![CDATA[", "").replace("]]>", "")) if desc_m else ""
             full_text = f"{title}. {desc}"
 
             if is_relevant(full_text):
@@ -48,5 +48,5 @@ def run_web_scout(seen):
 
         time.sleep(0.5)
 
-    print(f"[Разведчик 3 - WEB] Проверено RSS-лент: {len(RSS_SOURCES)}, найдено: {len(found)}")
+    print(f"[Разведчик 3 - WEB] Проверено лент: {len(RSS_SOURCES)}, найдено: {len(found)}")
     return found
