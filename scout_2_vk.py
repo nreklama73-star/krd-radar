@@ -8,7 +8,6 @@ from analyzer import clean_text, is_relevant, detect_category
 VK_TOKEN = os.environ.get("VK_TOKEN") or ""
 MAX_AGE_HOURS = 72
 
-# Разговорные запросы, которыми реальные клиенты ищут подрядчиков
 LOCAL_QUERIES = [
     "кто занимается вывесками Краснодар",
     "посоветуйте рекламное агентство Краснодар",
@@ -83,6 +82,16 @@ def run_vk_scout(seen):
             text = item.get("text", "")
             if not owner_id or not post_id or not text:
                 continue
+
+            if owner_id < 0:
+                t_low = text.lower()
+                demand_markers = [
+                    "?", "ищу", "ищем", "нужен", "нужна", "нужно", "нужны",
+                    "посоветуйте", "подскажите", "кто делает", "кто сделает",
+                    "требуется", "где заказать", "где раскроить", "где вырезать"
+                ]
+                if not any(m in t_low for m in demand_markers):
+                    continue
 
             link = f"https://{vk_web_host}/wall{owner_id}_{post_id}"
             if link in seen:
