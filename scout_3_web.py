@@ -1,62 +1,53 @@
 import re
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
 from analyzer import clean_text, is_relevant, detect_category
 
-WEB_SOURCES = [
-    ("Вся металлообработка (Краснодар)", "https://vsyametalloobrabotka.ru", "https://vsyametalloobrabotka.ru"),
-    ("Вся металлообработка (Резка металла)", "https://vsyametalloobrabotka.ru", "https://vsyametalloobrabotka.ru"),
-    ("Металлообработчики (Краснодар)", "https://metalloobrabotchiki.ru", "https://metalloobrabotchiki.ru"),
-    ("Metallportal (Открытые заказы)", "https://metallportal.com", "https://metallportal.com"),
-    ("Всем Подряд (Фасады Краснодар)", "https://vsem-podryad.ru", "https://vsem-podryad.ru"),
-    ("РосТендер (Композитные панели)", "https://rostender.info", "https://rostender.info"),
-    ("РосТендер (Фасады Краснодар)", "https://rostender.info", "https://rostender.info")
+RSS_SOURCES = [
+    ("FL.ru (Архитектура и 3D)", "https://fl.ru"),
+    ("FL.ru (Инжиниринг и чертежи)", "https://fl.ru"),
+    ("FL.ru (Дизайн и наружная реклама)", "https://fl.ru"),
+    ("Freelance.ru (Все заказы)", "https://freelance.ru")
 ]
 
 def run_web_scout(seen):
     found = []
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        "Accept-Language": "ru-RU,ru;q=0.9"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
     }
 
-    for source_name, page_url, base_domain in WEB_SOURCES:
+    for source_name, rss_url in RSS_SOURCES:
         try:
-            req = urllib.request.Request(page_url, headers=headers)
-            html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
+            req = urllib.request.Request(rss_url, headers=headers)
+            xml_data = urllib.request.urlopen(req, timeout=20).read()
+            root = ET.fromstring(xml_data)
         except Exception as e:
-            print(f"[Разведчик 3 - WEB] Площадка недоступна ({source_name}): {e}")
+            print(f"[Разведчик 3 - WEB] Ошибка RSS ({source_name}): {e}")
             continue
 
-        links = re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.S | re.I)
-        for href, raw_title in links:
-            href = href.strip()
-            if not href or href.startswith("#") or href.startswith("javascript:"):
+        for item in root.findall(".//item"):
+            title_el = item.find("title")
+            link_el = item.find("link")
+            desc_el = item.find("description")
+
+            if title_el is None or link_el is None:
                 continue
 
-            if href.startswith("/"):
-                full_link = base_domain + href
-            elif href.startswith("http"):
-                full_link = href
-            else:
+            link = (link_el.text or "").strip()
+            if not link or link in seen:
                 continue
 
-            if full_link.rstrip("/") == base_domain.rstrip("/") or full_link.rstrip("/") == page_url.rstrip("/"):
-                continue
+            title = clean_text(title_el.text or "")
+            desc = clean_text(desc_el.text or "") if desc_el is not None else ""
+            full_text = f"{title}. {desc}"
 
-            if full_link in seen:
-                continue
-
-            title = clean_text(raw_title)
-            if len(title) < 25:
-                continue
-
-            if is_relevant(title):
-                seen.add(full_link)
-                cat = detect_category(title)
-                found.append((f"{cat}\n📍 Источник: {source_name}", full_link, title[:500]))
+            if is_relevant(full_text):
+                seen.add(link)
+                cat = detect_category(full_text)
+                found.append((f"{cat}\n📍 Источник: {source_name}", link, full_text[:500]))
 
         time.sleep(0.5)
 
-    print(f"[Разведчик 3 - WEB] Проверено бирж: {len(WEB_SOURCES)}, найдено: {len(found)}")
+    print(f"[Разведчик 3 - WEB] Проверено RSS-лент: {len(RSS_SOURCES)}, найдено: {len(found)}")
     return found
