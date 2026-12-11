@@ -1,64 +1,74 @@
+import re
 import time
+import urllib.request
+import urllib.parse
 from analyzer import clean_text, is_relevant, detect_category
 
 WEB_QUERIES = [
-    'site:vk.com "Краснодар" "кто делает вывески" OR "посоветуйте рекламное"',
-    'site:vk.com "Краснодар" "раскрой фанеры" OR "фрезеровка" ищу OR посоветуйте',
-    'site:vk.com "Краснодар" "столешница" "искусственный камень" ищу OR посоветуйте',
-    'site:t.me "Краснодар" "раскрой" OR "фрезеровка" OR "композит" ищу OR нужен',
-    'site:t.me "Краснодар" "вывеска" OR "объемные буквы" ищу OR нужен',
-    'Краснодар форум "где раскроить" OR "где фрезернуть" фанеру OR пластик',
-    'Краснодар "вентфасад" OR "фасадные кассеты" ищу подрядчика OR монтажников',
-    'Сочи Адлер "фрезеровка" OR "вывеска" ищу подрядчика OR посоветуйте',
-    'Новороссийск Анапа "фрезеровка" OR "раскрой" ищу OR заказать'
+    "раскрой композита Краснодар",
+    "фрезеровка ЧПУ заказать Краснодар",
+    "раскрой ПВХ акрила Краснодар",
+    "изготовление вывески объемные буквы Краснодар тендер",
+    "фрезеровка композита Сочи Адлер",
+    "раскрой ЧПУ Новороссийск Анапа",
+    "акриловый камень столешница заказать Краснодар",
+    "развертка фасадных кассет заказать",
+    "макет резка фанеры фрезеровка заказать"
 ]
 
 BAD_DOMAINS = [
     "avito.ru", "2gis.ru", "yandex.ru/maps", "uslugi.yandex.ru",
-    "zoon.ru", "yell.ru", "profi.ru", "youdo.com", "pulscen.ru", "tiu.ru"
+    "zoon.ru", "yell.ru", "profi.ru", "pulscen.ru", "tiu.ru"
 ]
 
 def run_web_scout(seen):
     found = []
     total_links_checked = 0
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    }
+    search_url = "https://" + ".".join(["html", "duckduckgo", "com"]) + "/html/"
 
-    try:
-        from ddgs import DDGS
-    except ImportError:
-        print("[Разведчик 3 - WEB] Ошибка: не установлена библиотека ddgs (добавьте ddgs в requirements.txt)")
-        return []
+    for query in WEB_QUERIES:
+        try:
+            data = urllib.parse.urlencode({"q": query}).encode("utf-8")
+            req = urllib.request.Request(search_url, data=data, headers=headers)
+            html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
+        except Exception as e:
+            print(f"[Разведчик 3 - WEB] Ошибка поиска '{query}': {e}")
+            continue
 
-    with DDGS() as ddgs:
-        for query in WEB_QUERIES:
-            results = []
-            for backend in ["lite", "html", "bing"]:
-                try:
-                    results = list(ddgs.text(query, region="ru-ru", timelimit="m", max_results=12, backend=backend))
-                    if results:
-                        break
-                except Exception:
-                    continue
+        blocks = html.split('class="result__body"')
+        for block in blocks[1:12]:
+            link_m = re.search(r'class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+            snip_m = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', block, re.S)
+            if not link_m:
+                continue
 
-            total_links_checked += len(results)
+            raw_url = link_m.group(1)
+            if "uddg=" in raw_url:
+                parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_url).query)
+                link = parsed.get("uddg", [raw_url])[0]
+            else:
+                link = raw_url
 
-            for r in results:
-                link = (r.get("href") or "").strip()
-                if not link or link in seen:
-                    continue
+            if not link or link in seen:
+                continue
 
-                if any(bad in link.lower() for bad in BAD_DOMAINS):
-                    continue
+            if any(bad in link.lower() for bad in BAD_DOMAINS):
+                continue
 
-                title = clean_text(r.get("title") or "")
-                snippet = clean_text(r.get("body") or "")
-                full_text = f"{title}. {snippet}"
+            total_links_checked += 1
+            title = clean_text(link_m.group(2))
+            snippet = clean_text(snip_m.group(1)) if snip_m else ""
+            full_text = f"{title}. {snippet}"
 
-                if is_relevant(full_text):
-                    seen.add(link)
-                    cat = detect_category(full_text)
-                    found.append((f"{cat}\n📍 Источник: Интернет / Соцсети ({query[:40]}...)", link, full_text[:500]))
+            if is_relevant(full_text):
+                seen.add(link)
+                cat = detect_category(full_text)
+                found.append((f"{cat}\n📍 Источник: Интернет / Биржи ({query})", link, full_text[:500]))
 
-            time.sleep(1.5)
+        time.sleep(1.5)
 
-    print(f"[Разведчик 3 - WEB] Запросов: {len(WEB_QUERIES)} | Проверено ссылок: {total_links_checked} | Найдено: {len(found)}")
+    print(f"[Разведчик 3 - WEB] Запросов: {len(WEB_QUERIES)} | Проверено новых ссылок: {total_links_checked} | Найдено: {len(found)}")
     return found
