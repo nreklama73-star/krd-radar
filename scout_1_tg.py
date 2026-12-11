@@ -10,10 +10,10 @@ MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
 
 ALLOWED_CHANNEL_KEYWORDS = [
-    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел"
+    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел", "краснодар", "кубан"
 ]
 
-# Запросы для ГЛОБАЛЬНОГО поиска по всему открытому Telegram
+# Региональная сетка запросов по всему Краснодарскому краю
 GLOBAL_TG_QUERIES = [
     "фрезеровка Краснодар",
     "раскрой Краснодар",
@@ -21,12 +21,20 @@ GLOBAL_TG_QUERIES = [
     "композит Краснодар",
     "вывеска Краснодар",
     "акрил Краснодар",
+    "ПВХ резка Краснодар",
     "фанера раскрой Краснодар",
     "фрезеровка Сочи",
+    "композит Сочи Адлер",
+    "вывеска Сочи",
+    "фрезеровка Новороссийск",
+    "реклама Новороссийск Анапа",
+    "фрезеровка Геленджик",
+    "раскрой Армавир",
     "развертка кассет",
     "полигональные кассеты",
     "пазовка АКП",
-    "посоветуйте рекламщиков Краснодар"
+    "посоветуйте рекламщиков Краснодар",
+    "посоветуйте цех Краснодар"
 ]
 
 def run_tg_scout(seen):
@@ -100,7 +108,6 @@ def run_tg_scout(seen):
 
     try:
         with TelegramClient(StringSession(session_str), int(api_id), api_hash) as client:
-            # 1. Проверяем ваши живые группы и профильные каналы
             for dialog in client.iter_dialogs(limit=250):
                 title = dialog.name or ""
                 title_low = title.lower()
@@ -120,7 +127,6 @@ def run_tg_scout(seen):
                     except Exception:
                         continue
 
-            # 2. Глобальный поиск по ВСЕМУ открытому Telegram
             for query in GLOBAL_TG_QUERIES:
                 try:
                     for msg in client.iter_messages(None, search=query, limit=25):
@@ -141,5 +147,5 @@ def run_tg_scout(seen):
         print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
 
     save_history(replied_users, REPLIED_USERS_FILE)
-    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} глобальных запросов, найдено: {len(found)}, автоответов: {auto_sent_count}")
+    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} запросов по краю, найдено: {len(found)}, автоответов: {auto_sent_count}")
     return found
