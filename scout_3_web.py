@@ -5,12 +5,16 @@ import urllib.parse
 from analyzer import clean_text, is_relevant, detect_category
 
 WEB_QUERIES = [
-    "нужен раскрой композита Краснодар",
+    "нужен раскрой композита Краснодарский край",
     "фрезеровка ЧПУ заказать Краснодар",
     "раскрой ПВХ акрила Краснодар",
+    "посоветуйте фрезеровку Краснодар",
     "изготовление вывески заказать Краснодар",
-    "развертка фасадных кассет заказать",
-    "полигональные кассеты проектирование"
+    "фрезеровка композита Сочи Адлер",
+    "раскрой ЧПУ Новороссийск Анапа Геленджик",
+    "акриловый камень столешница заказать Краснодар",
+    "форум Кубань фрезеровка раскрой",
+    "развертка фасадных кассет заказать"
 ]
 
 def run_web_scout(seen):
@@ -29,7 +33,7 @@ def run_web_scout(seen):
             continue
 
         blocks = html.split('class="result__body"')
-        for block in blocks[1:10]:
+        for block in blocks[1:12]:
             link_m = re.search(r'class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
             snip_m = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', block, re.S)
             if not link_m:
@@ -52,9 +56,9 @@ def run_web_scout(seen):
             if is_relevant(full_text):
                 seen.add(link)
                 cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: Поиск Web ({query})", link, full_text[:500]))
+                found.append((f"{cat}\n📍 Источник: Интернет Краснодарский край ({query})", link, full_text[:500]))
 
         time.sleep(1.5)
 
-    print(f"[Разведчик 3 - WEB] Проверено веб-запросов: {len(WEB_QUERIES)}, найдено: {len(found)}")
+    print(f"[Разведчик 3 - WEB] Проверено веб-запросов по краю: {len(WEB_QUERIES)}, найдено: {len(found)}")
     return found
