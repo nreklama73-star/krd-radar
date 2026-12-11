@@ -14,7 +14,7 @@ ACTION_ROOTS = [
     "развертк", "раскладк", "кмд", "чертеж", "dxf", "оцифров", "вектор"
 ]
 
-# Группа 2: Целевые материалы и изделия (с возвратом кассет и вентфасадов)
+# Группа 2: Целевые материалы и изделия
 MATERIAL_ROOTS = [
     "композит", "акп", "алюкобонд", "алтек", "altec", "билдэкс", "bildex",
     "дибонд", "dibond", "алюминстрой", "листовой алюминий",
@@ -90,7 +90,7 @@ def clean_text(raw):
 
 def is_relevant(text):
     t = text.lower()
-    if len(t) < 15:
+    if len(t) < 12:
         return False
 
     for stop in STOP_WORDS:
@@ -105,7 +105,14 @@ def is_relevant(text):
 
     has_action = any(root in t for root in ACTION_ROOTS)
     has_material = any(root in t for root in MATERIAL_ROOTS)
-    return has_action and has_material
+
+    # Ловим либо связку "действие + материал", либо "наш материал + Краснодар/Край"
+    if has_action and has_material:
+        return True
+    if has_material and is_local:
+        return True
+
+    return False
 
 def is_safe_for_auto_reply(text):
     if not is_relevant(text):
