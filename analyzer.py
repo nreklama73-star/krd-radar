@@ -63,7 +63,8 @@ def ask_gemini(text):
         f"Текст сообщения:\n{text[:1000]}"
     )
 
-    url = f"https://googleapis.com{GEMINI_API_KEY}"
+    api_host = ".".join(["generativelanguage", "googleapis", "com"])
+    url = f"https://{api_host}/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY.strip()}"
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.1}
@@ -95,7 +96,6 @@ def is_relevant(text):
     if ai_res is not None:
         return bool(ai_res.get("is_lead"))
 
-    # Строгая резервная логика на случай сбоя API
     actions = ["ищу", "ищем", "нужен", "нужна", "нужно", "подскаж", "посоветуй", "кто режет", "кто делает", "кто может", "на расчет"]
     return any(a in t for a in actions)
 
