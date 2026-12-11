@@ -10,10 +10,9 @@ MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
 
 ALLOWED_CHANNEL_KEYWORDS = [
-    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел", "краснодар", "кубан"
+    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел"
 ]
 
-# Региональная сетка запросов по всему Краснодарскому краю
 GLOBAL_TG_QUERIES = [
     "фрезеровка Краснодар",
     "раскрой Краснодар",
@@ -48,6 +47,7 @@ def run_tg_scout(seen):
 
     from telethon.sync import TelegramClient
     from telethon.sessions import StringSession
+    from telethon.tl.types import User
 
     found = []
     replied_users = load_history(REPLIED_USERS_FILE)
@@ -78,18 +78,18 @@ def run_tg_scout(seen):
             seen.add(link)
             cat = detect_category(cleaned)
             sender = msg.sender
-            sender_id = str(getattr(sender, "id", "")) if sender else ""
-            sender_username = getattr(sender, "username", None) if sender else None
-            is_bot_sender = getattr(sender, "bot", False) if sender else True
+            is_real_person = isinstance(sender, User) and not getattr(sender, "bot", False)
+            sender_id = str(sender.id) if is_real_person else ""
+            sender_username = getattr(sender, "username", None) if is_real_person else None
 
             sender_info = f" | Автор: @{sender_username}" if sender_username else ""
             auto_status = ""
 
+            # Пишем ТОЛЬКО реальным людям (User), никогда не пишем каналам и ботам
             if (
                 AUTO_SEND_ENABLED
                 and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
-                and sender
-                and not is_bot_sender
+                and is_real_person
                 and sender_id
                 and sender_id not in replied_users
                 and is_safe_for_auto_reply(cleaned)
@@ -111,6 +111,8 @@ def run_tg_scout(seen):
             for dialog in client.iter_dialogs(limit=250):
                 title = dialog.name or ""
                 title_low = title.lower()
+                if "чп краснодар" in title_low or "новости" in title_low:
+                    continue
                 entity = dialog.entity
                 username = getattr(entity, "username", None)
 
