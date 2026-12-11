@@ -10,24 +10,24 @@ MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
 
 ALLOWED_CHANNEL_KEYWORDS = [
-    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел", "краснодар", "кубан"
+    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел", "краснодар", "кубан", "юг"
 ]
 
 GLOBAL_TG_QUERIES = [
     "фрезеровка Краснодар",
     "раскрой Краснодар",
     "вывеска Краснодар",
+    "реклама Краснодар",
+    "буквы Краснодар",
+    "фасад Краснодар",
+    "камень Краснодар",
+    "столешница Краснодар",
     "кто режет АКП",
     "раскрой композита",
     "пазовка композита",
-    "фрезеровка акрила",
-    "фрезеровка ПВХ",
-    "раскрой фанеры",
     "развертка кассет",
     "полигональные кассеты",
     "фасадные кассеты АКП",
-    "акриловый камень столешница",
-    "посоветуйте рекламщиков Краснодар",
     "ищу цех ЧПУ"
 ]
 
@@ -50,14 +50,17 @@ def run_tg_scout(seen):
     min_dt = datetime.now(timezone.utc) - timedelta(hours=MAX_AGE_HOURS)
     tg_host = ".".join(["t", "me"])
     checked_count = 0
+    total_msgs_scanned = 0
     checked_ids = set()
 
     def process_message(client, msg, source_title, entity, username=None):
-        nonlocal auto_sent_count
+        nonlocal auto_sent_count, total_msgs_scanned
         if not msg.text or not msg.date:
             return
         if msg.date < min_dt:
             return
+
+        total_msgs_scanned += 1
 
         if username:
             link = f"https://{tg_host}/{username}/{msg.id}"
@@ -69,9 +72,11 @@ def run_tg_scout(seen):
             return
 
         cleaned = clean_text(msg.text)
-        if is_relevant(cleaned):
+        context_text = f"[Источник: {source_title}] {cleaned}"
+
+        if is_relevant(context_text):
             seen.add(link)
-            cat = detect_category(cleaned)
+            cat = detect_category(context_text)
             sender = msg.sender
             is_real_person = isinstance(sender, User) and not getattr(sender, "bot", False)
             sender_id = str(sender.id) if is_real_person else ""
@@ -89,7 +94,7 @@ def run_tg_scout(seen):
                 and is_safe_for_auto_reply(cleaned)
             ):
                 try:
-                    pitch_text = get_clean_pitch(cleaned)
+                    pitch_text = get_clean_pitch(context_text)
                     client.send_message(sender, pitch_text)
                     replied_users.add(sender_id)
                     auto_sent_count += 1
@@ -102,10 +107,10 @@ def run_tg_scout(seen):
 
     try:
         with TelegramClient(StringSession(session_str), int(api_id), api_hash) as client:
-            for dialog in client.iter_dialogs(limit=250):
+            for dialog in client.iter_dialogs(limit=300):
                 title = dialog.name or ""
                 title_low = title.lower()
-                if "чп краснодар" in title_low or "новости" in title_low:
+                if "чп краснодар" in title_low or "новости" in title_low or "сводк" in title_low:
                     continue
                 entity = dialog.entity
                 username = getattr(entity, "username", None)
@@ -116,7 +121,7 @@ def run_tg_scout(seen):
                     checked_ids.add(entity.id)
                     checked_count += 1
                     try:
-                        for msg in client.iter_messages(entity, limit=150):
+                        for msg in client.iter_messages(entity, limit=250):
                             if msg.date and msg.date < min_dt:
                                 break
                             process_message(client, msg, title, entity, username)
@@ -125,7 +130,7 @@ def run_tg_scout(seen):
 
             for query in GLOBAL_TG_QUERIES:
                 try:
-                    for msg in client.iter_messages(None, search=query, limit=30):
+                    for msg in client.iter_messages(None, search=query, limit=40):
                         if msg.date and msg.date < min_dt:
                             continue
                         chat = msg.chat
@@ -143,5 +148,5 @@ def run_tg_scout(seen):
         print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
 
     save_history(replied_users, REPLIED_USERS_FILE)
-    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} запросов, найдено: {len(found)}, автоответов: {auto_sent_count}")
+    print(f"[Разведчик 1 - TG] Площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} запросов | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
     return found
