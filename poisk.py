@@ -19,13 +19,23 @@ def send_telegram(text):
     data = urllib.parse.urlencode({
         "chat_id": CHAT_ID,
         "text": text,
+        "parse_mode": "Markdown",
         "disable_web_page_preview": True
     }).encode("utf-8")
     try:
         req = urllib.request.Request(url, data=data)
         urllib.request.urlopen(req, timeout=15)
     except Exception as e:
-        print(f"Ошибка отправки в Telegram: {e}")
+        print(f"Ошибка отправки в Telegram с Markdown, пробую без разметки: {e}")
+        data_plain = urllib.parse.urlencode({
+            "chat_id": CHAT_ID,
+            "text": text.replace("`", "").replace("*", ""),
+            "disable_web_page_preview": True
+        }).encode("utf-8")
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, data=data_plain), timeout=15)
+        except Exception as e2:
+            print(f"Ошибка отправки в Telegram: {e2}")
 
 def main():
     print("=== Запуск модульного радара DEKOR-KRD ===")
@@ -38,7 +48,7 @@ def main():
     all_found = results_tg + results_vk + results_web
 
     for source, link, snippet in all_found:
-        msg = f"🔥 {source}\n\n📝 {snippet}\n\n🔗 Перейти к заказу: {link}"
+        msg = f"🔥 {source}\n\n📝 *Запрос клиента:*\n{snippet}\n\n🔗 [Перейти к заказу]({link})"
         send_telegram(msg)
         time.sleep(1.2)
 
