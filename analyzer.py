@@ -64,24 +64,27 @@ def ask_gemini(text):
     )
 
     api_host = ".".join(["generativelanguage", "googleapis", "com"])
-    url = f"https://{api_host}/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY.strip()}"
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.1}
     }).encode("utf-8")
 
-    try:
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-        raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
-        data = json.loads(raw)
-        ans = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        ans = ans.replace("```json", "").replace("```", "").strip()
-        parsed = json.loads(ans)
-        _AI_CACHE[text] = parsed
-        return parsed
-    except Exception as e:
-        print(f"[ИИ-Анализатор] Ошибка запроса к Gemini: {e}")
-        return None
+    for model_name in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+        url = f"https://{api_host}/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY.strip()}"
+        try:
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+            raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
+            data = json.loads(raw)
+            ans = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+            ans = ans.replace("```json", "").replace("```", "").strip()
+            parsed = json.loads(ans)
+            _AI_CACHE[text] = parsed
+            return parsed
+        except Exception as e:
+            print(f"[ИИ-Анализатор] Ошибка ({model_name}): {e}")
+            continue
+
+    return None
 
 def is_relevant(text):
     t = text.lower()
