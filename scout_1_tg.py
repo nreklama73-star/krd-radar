@@ -10,30 +10,25 @@ MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
 
 ALLOWED_CHANNEL_KEYWORDS = [
-    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел"
+    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел", "краснодар", "кубан"
 ]
 
 GLOBAL_TG_QUERIES = [
     "фрезеровка Краснодар",
     "раскрой Краснодар",
-    "ЧПУ Краснодар",
-    "композит Краснодар",
     "вывеска Краснодар",
-    "акрил Краснодар",
-    "ПВХ резка Краснодар",
-    "фанера раскрой Краснодар",
-    "фрезеровка Сочи",
-    "композит Сочи Адлер",
-    "вывеска Сочи",
-    "фрезеровка Новороссийск",
-    "реклама Новороссийск Анапа",
-    "фрезеровка Геленджик",
-    "раскрой Армавир",
+    "кто режет АКП",
+    "раскрой композита",
+    "пазовка композита",
+    "фрезеровка акрила",
+    "фрезеровка ПВХ",
+    "раскрой фанеры",
     "развертка кассет",
     "полигональные кассеты",
-    "пазовка АКП",
+    "фасадные кассеты АКП",
+    "акриловый камень столешница",
     "посоветуйте рекламщиков Краснодар",
-    "посоветуйте цех Краснодар"
+    "ищу цех ЧПУ"
 ]
 
 def run_tg_scout(seen):
@@ -85,7 +80,6 @@ def run_tg_scout(seen):
             sender_info = f" | Автор: @{sender_username}" if sender_username else ""
             auto_status = ""
 
-            # Пишем ТОЛЬКО реальным людям (User), никогда не пишем каналам и ботам
             if (
                 AUTO_SEND_ENABLED
                 and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
@@ -131,7 +125,7 @@ def run_tg_scout(seen):
 
             for query in GLOBAL_TG_QUERIES:
                 try:
-                    for msg in client.iter_messages(None, search=query, limit=25):
+                    for msg in client.iter_messages(None, search=query, limit=30):
                         if msg.date and msg.date < min_dt:
                             continue
                         chat = msg.chat
@@ -149,5 +143,5 @@ def run_tg_scout(seen):
         print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
 
     save_history(replied_users, REPLIED_USERS_FILE)
-    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} запросов по краю, найдено: {len(found)}, автоответов: {auto_sent_count}")
+    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} запросов, найдено: {len(found)}, автоответов: {auto_sent_count}")
     return found
