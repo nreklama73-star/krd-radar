@@ -37,5 +37,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@https://github.com"
-          git add history.txt
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update history" && git push)
+          touch history.txt replied_users.txt
+          git add history.txt replied_users.txt
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update history and replied users" && git push)
