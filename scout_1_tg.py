@@ -13,21 +13,20 @@ ALLOWED_CHANNEL_KEYWORDS = [
     "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел"
 ]
 
-TARGET_PUBLIC_CHATS = [
-    "zakaz_chpu",
-    "chpu_zakazy",
-    "zakazy_reklama",
-    "reklama_zakaz_rf",
-    "stroika_zakaz_krd",
-    "subpodryad_krd",
-    "dizain_otdelka_krd",
-    "stroitelstvo_krasnodar",
-    "reklama_krasnodar",
-    "sochi_stroika_remont",
-    "arhitektura_zakaz",
-    "fasad_zakaz",
-    "zakaz_dizain_rf",
-    "mebel_zakaz_krd"
+# Запросы для ГЛОБАЛЬНОГО поиска по всему открытому Telegram
+GLOBAL_TG_QUERIES = [
+    "фрезеровка Краснодар",
+    "раскрой Краснодар",
+    "ЧПУ Краснодар",
+    "композит Краснодар",
+    "вывеска Краснодар",
+    "акрил Краснодар",
+    "фанера раскрой Краснодар",
+    "фрезеровка Сочи",
+    "развертка кассет",
+    "полигональные кассеты",
+    "пазовка АКП",
+    "посоветуйте рекламщиков Краснодар"
 ]
 
 def run_tg_scout(seen):
@@ -50,87 +49,97 @@ def run_tg_scout(seen):
     checked_count = 0
     checked_ids = set()
 
-    def scan_entity(client, entity, source_title, username=None):
-        nonlocal checked_count, auto_sent_count
-        if entity.id in checked_ids:
+    def process_message(client, msg, source_title, entity, username=None):
+        nonlocal auto_sent_count
+        if not msg.text or not msg.date:
             return
-        checked_ids.add(entity.id)
-        checked_count += 1
+        if msg.date < min_dt:
+            return
 
-        try:
-            for msg in client.iter_messages(entity, limit=200):
-                if not msg.text or not msg.date:
-                    continue
-                if msg.date < min_dt:
-                    break
+        if username:
+            link = f"https://{tg_host}/{username}/{msg.id}"
+        else:
+            clean_id = str(entity.id).replace("-100", "")
+            link = f"https://{tg_host}/c/{clean_id}/{msg.id}"
 
-                if username:
-                    link = f"https://{tg_host}/{username}/{msg.id}"
-                else:
-                    clean_id = str(entity.id).replace("-100", "")
-                    link = f"https://{tg_host}/c/{clean_id}/{msg.id}"
+        if link in seen:
+            return
 
-                if link in seen:
-                    continue
+        cleaned = clean_text(msg.text)
+        if is_relevant(cleaned):
+            seen.add(link)
+            cat = detect_category(cleaned)
+            sender = msg.sender
+            sender_id = str(getattr(sender, "id", "")) if sender else ""
+            sender_username = getattr(sender, "username", None) if sender else None
+            is_bot_sender = getattr(sender, "bot", False) if sender else True
 
-                cleaned = clean_text(msg.text)
-                if is_relevant(cleaned):
-                    seen.add(link)
-                    cat = detect_category(cleaned)
-                    sender = msg.sender
-                    sender_id = str(getattr(sender, "id", "")) if sender else ""
-                    sender_username = getattr(sender, "username", None) if sender else None
-                    is_bot_sender = getattr(sender, "bot", False) if sender else True
+            sender_info = f" | Автор: @{sender_username}" if sender_username else ""
+            auto_status = ""
 
-                    sender_info = f" | Автор: @{sender_username}" if sender_username else ""
-                    auto_status = ""
+            if (
+                AUTO_SEND_ENABLED
+                and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
+                and sender
+                and not is_bot_sender
+                and sender_id
+                and sender_id not in replied_users
+                and is_safe_for_auto_reply(cleaned)
+            ):
+                try:
+                    pitch_text = get_clean_pitch(cleaned)
+                    client.send_message(sender, pitch_text)
+                    replied_users.add(sender_id)
+                    auto_sent_count += 1
+                    auto_status = "\n✅ *АВТОПИЛОТ: Предложение уже отправлено клиенту в личку!*"
+                    time.sleep(random.uniform(12.0, 20.0))
+                except Exception as send_err:
+                    auto_status = f"\n⚠️ *Автоответ не отправлен (закрыта личка):* {send_err}"
 
-                    if (
-                        AUTO_SEND_ENABLED
-                        and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
-                        and sender
-                        and not is_bot_sender
-                        and sender_id
-                        and sender_id not in replied_users
-                        and is_safe_for_auto_reply(cleaned)
-                    ):
-                        try:
-                            pitch_text = get_clean_pitch(cleaned)
-                            client.send_message(sender, pitch_text)
-                            replied_users.add(sender_id)
-                            auto_sent_count += 1
-                            auto_status = "\n✅ *АВТОПИЛОТ: Предложение уже отправлено клиенту в личку!*"
-                            time.sleep(random.uniform(12.0, 20.0))
-                        except Exception as send_err:
-                            auto_status = f"\n⚠️ *Автоответ не отправлен (закрыта личка):* {send_err}"
-
-                    found.append((f"{cat}{auto_status}\n📍 Источник: {source_title}{sender_info}", link, cleaned[:500]))
-        except Exception as e:
-            print(f"[Разведчик 1 - TG] Пропуск '{source_title}': {e}")
+            found.append((f"{cat}{auto_status}\n📍 Источник: {source_title}{sender_info}", link, cleaned[:500]))
 
     try:
         with TelegramClient(StringSession(session_str), int(api_id), api_hash) as client:
+            # 1. Проверяем ваши живые группы и профильные каналы
             for dialog in client.iter_dialogs(limit=250):
                 title = dialog.name or ""
                 title_low = title.lower()
                 entity = dialog.entity
                 username = getattr(entity, "username", None)
 
-                if dialog.is_group:
-                    scan_entity(client, entity, title, username)
-                elif dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS):
-                    scan_entity(client, entity, title, username)
+                if dialog.is_group or (dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS)):
+                    if entity.id in checked_ids:
+                        continue
+                    checked_ids.add(entity.id)
+                    checked_count += 1
+                    try:
+                        for msg in client.iter_messages(entity, limit=150):
+                            if msg.date and msg.date < min_dt:
+                                break
+                            process_message(client, msg, title, entity, username)
+                    except Exception:
+                        continue
 
-            for chat_name in TARGET_PUBLIC_CHATS:
+            # 2. Глобальный поиск по ВСЕМУ открытому Telegram
+            for query in GLOBAL_TG_QUERIES:
                 try:
-                    entity = client.get_entity(chat_name)
-                    scan_entity(client, entity, f"@{chat_name}", chat_name)
-                except Exception:
+                    for msg in client.iter_messages(None, search=query, limit=25):
+                        if msg.date and msg.date < min_dt:
+                            continue
+                        chat = msg.chat
+                        if not chat:
+                            continue
+                        chat_title = getattr(chat, "title", None) or getattr(chat, "username", "Глобальный поиск TG")
+                        chat_user = getattr(chat, "username", None)
+                        process_message(client, msg, f"Поиск TG ({chat_title})", chat, chat_user)
+                    time.sleep(1.0)
+                except Exception as e:
+                    print(f"[Разведчик 1 - TG Global] Ошибка по '{query}': {e}")
                     continue
 
     except Exception as e:
         print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
 
     save_history(replied_users, REPLIED_USERS_FILE)
-    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count}, найдено: {len(found)}, автоответов: {auto_sent_count}")
+    print(f"[Разведчик 1 - TG] Проверено площадок: {checked_count} + {len(GLOBAL_TG_QUERIES)} глобальных запросов, найдено: {len(found)}, автоответов: {auto_sent_count}")
     return found
