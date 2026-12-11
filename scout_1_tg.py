@@ -4,10 +4,14 @@ import random
 from datetime import datetime, timedelta, timezone
 from analyzer import clean_text, is_relevant, detect_category, is_safe_for_auto_reply, get_clean_pitch, load_history, save_history
 
-MAX_AGE_HOURS = 48
-AUTO_SEND_ENABLED = True       # Автоматическая отправка первого сообщения целевым клиентам
-MAX_AUTO_REPLIES_PER_RUN = 3   # Не более 3 новых диалогов за один цикл для безопасности аккаунта
+MAX_AGE_HOURS = 72
+AUTO_SEND_ENABLED = True
+MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
+
+ALLOWED_CHANNEL_KEYWORDS = [
+    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн", "заказ", "подряд", "мебел"
+]
 
 TARGET_PUBLIC_CHATS = [
     "zakaz_chpu",
@@ -54,7 +58,7 @@ def run_tg_scout(seen):
         checked_count += 1
 
         try:
-            for msg in client.iter_messages(entity, limit=80):
+            for msg in client.iter_messages(entity, limit=200):
                 if not msg.text or not msg.date:
                     continue
                 if msg.date < min_dt:
@@ -81,7 +85,6 @@ def run_tg_scout(seen):
                     sender_info = f" | Автор: @{sender_username}" if sender_username else ""
                     auto_status = ""
 
-                    # Безопасная автоматическая отправка в личку
                     if (
                         AUTO_SEND_ENABLED
                         and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
@@ -108,10 +111,15 @@ def run_tg_scout(seen):
     try:
         with TelegramClient(StringSession(session_str), int(api_id), api_hash) as client:
             for dialog in client.iter_dialogs(limit=250):
+                title = dialog.name or ""
+                title_low = title.lower()
+                entity = dialog.entity
+                username = getattr(entity, "username", None)
+
                 if dialog.is_group:
-                    entity = dialog.entity
-                    username = getattr(entity, "username", None)
-                    scan_entity(client, entity, dialog.name or "Группа", username)
+                    scan_entity(client, entity, title, username)
+                elif dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS):
+                    scan_entity(client, entity, title, username)
 
             for chat_name in TARGET_PUBLIC_CHATS:
                 try:
