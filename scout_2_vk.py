@@ -8,6 +8,7 @@ from analyzer import clean_text, is_relevant, detect_category
 VK_TOKEN = os.environ.get("VK_TOKEN") or ""
 MAX_AGE_HOURS = 48
 
+# Полная сетка городов Краснодарского края
 LOCAL_QUERIES = [
     "фрезеровка Краснодар",
     "ЧПУ Краснодар",
@@ -17,17 +18,21 @@ LOCAL_QUERIES = [
     "алюкобонд Краснодар",
     "акрил Краснодар",
     "ПВХ Краснодар",
-    "фанера Краснодар",
     "вывеска Краснодар",
     "фасадные кассеты Краснодар",
     "вентфасад Краснодар",
     "искусственный камень Краснодар",
-    "столешница камень Краснодар",
     "посоветуйте рекламщиков Краснодар",
-    "посоветуйте цех Краснодар",
-    "кто вырежет Краснодар",
     "фрезеровка Сочи",
-    "композит Сочи"
+    "композит Сочи",
+    "вывеска Сочи",
+    "фрезеровка Новороссийск",
+    "вывеска Новороссийск",
+    "фрезеровка Анапа",
+    "фрезеровка Геленджик",
+    "фрезеровка Армавир",
+    "реклама Краснодарский край",
+    "ЧПУ Кубань"
 ]
 
 REMOTE_QUERIES = [
@@ -35,8 +40,7 @@ REMOTE_QUERIES = [
     "полигональные кассеты",
     "развертка кассет",
     "КМД вентфасад",
-    "3D фасадные кассеты",
-    "фасадные кассеты Ереван"
+    "3D фасадные кассеты"
 ]
 
 def run_vk_scout(seen):
@@ -51,7 +55,7 @@ def run_vk_scout(seen):
     vk_web_host = ".".join(["vk", "com"])
     vk_api = f"https://{vk_api_host}/method/newsfeed.search"
 
-    all_queries = [(q, "Краснодар/Край") for q in LOCAL_QUERIES] + [(q, "РФ/СНГ/Удаленно") for q in REMOTE_QUERIES]
+    all_queries = [(q, "Краснодарский край") for q in LOCAL_QUERIES] + [(q, "РФ/СНГ/Удаленно") for q in REMOTE_QUERIES]
 
     for q, region_tag in all_queries:
         params = urllib.parse.urlencode({
@@ -93,5 +97,5 @@ def run_vk_scout(seen):
 
         time.sleep(0.35)
 
-    print(f"[Разведчик 2 - VK] Проверено запросов: {len(all_queries)}, найдено: {len(found)}")
+    print(f"[Разведчик 2 - VK] Проверено запросов по краю: {len(all_queries)}, найдено: {len(found)}")
     return found
