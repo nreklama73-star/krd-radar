@@ -1,10 +1,9 @@
 import os
 import re
 import json
-import urllib.request
 
 HISTORY_FILE = "history.txt"
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or ""
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
 
 QUICK_STOP = [
     "#реклама", "о рекламодателе", "erid=", "erid:", "ya.cc/t/",
@@ -25,6 +24,17 @@ TOPIC_HINTS = [
 ]
 
 _AI_CACHE = {}
+_GENAI_CLIENT = None
+
+def _get_client():
+    global _GENAI_CLIENT
+    if _GENAI_CLIENT is None and GEMINI_API_KEY:
+        try:
+            from google import genai
+            _GENAI_CLIENT = genai.Client(api_key=GEMINI_API_KEY)
+        except Exception as e:
+            print(f"[ИИ-Анализатор] Ошибка инициализации SDK: {e}")
+    return _GENAI_CLIENT
 
 def load_history(filename=HISTORY_FILE):
     if not os.path.exists(filename):
@@ -47,7 +57,8 @@ def ask_gemini(text):
     if text in _AI_CACHE:
         return _AI_CACHE[text]
 
-    if not GEMINI_API_KEY:
+    client = _get_client()
+    if not client:
         return None
 
     prompt = (
@@ -63,28 +74,18 @@ def ask_gemini(text):
         f"Текст сообщения:\n{text[:1000]}"
     )
 
-    api_host = ".".join(["generativelanguage", "googleapis", "com"])
-    payload = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.1}
-    }).encode("utf-8")
-
-    for model_name in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
-        url = f"https://{api_host}/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY.strip()}"
-        try:
-            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-            raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
-            data = json.loads(raw)
-            ans = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-            ans = ans.replace("```json", "").replace("```", "").strip()
-            parsed = json.loads(ans)
-            _AI_CACHE[text] = parsed
-            return parsed
-        except Exception as e:
-            print(f"[ИИ-Анализатор] Ошибка ({model_name}): {e}")
-            continue
-
-    return None
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt
+        )
+        ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
+        parsed = json.loads(ans)
+        _AI_CACHE[text] = parsed
+        return parsed
+    except Exception as e:
+        print(f"[ИИ-Анализатор] Ошибка Gemini SDK: {e}")
+        return None
 
 def is_relevant(text):
     t = text.lower()
