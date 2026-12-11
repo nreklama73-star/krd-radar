@@ -8,7 +8,6 @@ from analyzer import clean_text, is_relevant, detect_category
 VK_TOKEN = os.environ.get("VK_TOKEN") or ""
 MAX_AGE_HOURS = 48
 
-# Короткие точные связки по 2 слова — VK newsfeed.search ловит их в 10 раз лучше
 LOCAL_QUERIES = [
     "фрезеровка Краснодар",
     "ЧПУ Краснодар",
