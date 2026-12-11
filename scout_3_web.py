@@ -5,15 +5,14 @@ import urllib.parse
 from analyzer import clean_text, is_relevant, detect_category
 
 WEB_QUERIES = [
-    "раскрой композита Краснодар заказать",
-    "фрезеровка ЧПУ Краснодар заказать",
+    "нужен раскрой композита Краснодар",
+    "фрезеровка ЧПУ заказать Краснодар",
     "раскрой ПВХ акрила Краснодар",
     "посоветуйте фрезеровку Краснодар",
-    "изготовление вывески Краснодар заказать",
+    "изготовление вывески заказать Краснодар",
     "фрезеровка композита Сочи Адлер",
     "раскрой ЧПУ Новороссийск Анапа Геленджик",
-    "акриловый камень столешница Краснодар заказать",
-    "форум Кубань фрезеровка раскрой",
+    "акриловый камень столешница заказать Краснодар",
     "развертка фасадных кассет заказать"
 ]
 
@@ -22,11 +21,12 @@ def run_web_scout(seen):
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
     }
+    search_url = "https://" + ".".join(["html", "duckduckgo", "com"]) + "/html/"
 
     for query in WEB_QUERIES:
         try:
             data = urllib.parse.urlencode({"q": query, "df": "w"}).encode("utf-8")
-            req = urllib.request.Request("https://duckduckgo.com", data=data, headers=headers)
+            req = urllib.request.Request(search_url, data=data, headers=headers)
             html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
         except Exception as e:
             print(f"[Разведчик 3 - WEB] Ошибка поиска '{query}': {e}")
