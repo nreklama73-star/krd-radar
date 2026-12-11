@@ -75,10 +75,10 @@ def ask_gemini(text):
         f"Текст сообщения:\n{text[:1000]}"
     )
 
-    models_to_try = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 
     for model_name in models_to_try:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 response = client.models.generate_content(
                     model=model_name,
@@ -91,12 +91,13 @@ def ask_gemini(text):
             except Exception as e:
                 err_str = str(e)
                 if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
-                    time.sleep(3)
+                    print(f"[ИИ-Анализатор] {model_name} занята (попытка {attempt+1}/3), жду 5 сек...")
+                    time.sleep(5)
                     continue
                 print(f"[ИИ-Анализатор] Ошибка ({model_name}): {e}")
                 break
 
-    print("[ИИ-Анализатор] Серверы перегружены, включаю резервный фильтр по ключевым словам.")
+    print("[ИИ-Анализатор] ИИ недоступен, включаю расширенный резервный фильтр.")
     _AI_CACHE[text] = None
     return None
 
@@ -116,7 +117,8 @@ def is_relevant(text):
     actions = [
         "ищу", "ищем", "нужен", "нужна", "нужно", "нужны", "требуется",
         "подскаж", "посоветуй", "кто режет", "кто делает", "кто может",
-        "кто занимается", "где раскроить", "где фрезернуть", "на расчет", "заказать"
+        "кто занимается", "где раскроить", "где фрезернуть", "на расчет", "заказать",
+        "сколько стоит", "цена", "порезать", "фрезернуть", "раскроить", "сделать", "изготовить", "?"
     ]
     return any(a in t for a in actions)
 
@@ -149,3 +151,4 @@ def detect_category(text):
     cat_title = ai_res.get("category") if (ai_res and ai_res.get("category")) else "🎯 Целевой запрос (резервный фильтр)"
     pitch = get_clean_pitch(text)
     return f"🤖 *{cat_title}*\n\n💬 *Ответ ИИ-менеджера:*\n`{pitch}`"
+
