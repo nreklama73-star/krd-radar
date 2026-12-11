@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import time
 
 HISTORY_FILE = "history.txt"
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
@@ -49,7 +50,7 @@ def save_history(seen, filename=HISTORY_FILE):
 
 def clean_text(raw):
     text = re.sub(r"<[^>]+>", " ", str(raw))
-    text = text.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&#39;", "'")
+    text = text.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("'", "'")
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
@@ -74,18 +75,30 @@ def ask_gemini(text):
         f"Текст сообщения:\n{text[:1000]}"
     )
 
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt
-        )
-        ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
-        parsed = json.loads(ans)
-        _AI_CACHE[text] = parsed
-        return parsed
-    except Exception as e:
-        print(f"[ИИ-Анализатор] Ошибка Gemini SDK: {e}")
-        return None
+    models_to_try = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+
+    for model_name in models_to_try:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt
+                )
+                ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
+                parsed = json.loads(ans)
+                _AI_CACHE[text] = parsed
+                return parsed
+            except Exception as e:
+                err_str = str(e)
+                if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
+                    time.sleep(3)
+                    continue
+                print(f"[ИИ-Анализатор] Ошибка ({model_name}): {e}")
+                break
+
+    print("[ИИ-Анализатор] Серверы перегружены, включаю резервный фильтр по ключевым словам.")
+    _AI_CACHE[text] = None
+    return None
 
 def is_relevant(text):
     t = text.lower()
@@ -100,7 +113,11 @@ def is_relevant(text):
     if ai_res is not None:
         return bool(ai_res.get("is_lead"))
 
-    actions = ["ищу", "ищем", "нужен", "нужна", "нужно", "подскаж", "посоветуй", "кто режет", "кто делает", "кто может", "на расчет"]
+    actions = [
+        "ищу", "ищем", "нужен", "нужна", "нужно", "нужны", "требуется",
+        "подскаж", "посоветуй", "кто режет", "кто делает", "кто может",
+        "кто занимается", "где раскроить", "где фрезернуть", "на расчет", "заказать"
+    ]
     return any(a in t for a in actions)
 
 def is_safe_for_auto_reply(text):
@@ -129,6 +146,6 @@ def get_clean_pitch(text):
 
 def detect_category(text):
     ai_res = ask_gemini(text)
-    cat_title = ai_res.get("category") if (ai_res and ai_res.get("category")) else "🎯 Целевой запрос"
+    cat_title = ai_res.get("category") if (ai_res and ai_res.get("category")) else "🎯 Целевой запрос (резервный фильтр)"
     pitch = get_clean_pitch(text)
     return f"🤖 *{cat_title}*\n\n💬 *Ответ ИИ-менеджера:*\n`{pitch}`"
