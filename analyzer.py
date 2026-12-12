@@ -19,18 +19,20 @@ QUICK_STOP = [
 
 TOPIC_HINTS = [
     "композит", "акп", "алюкобонд", "алтек", "билдэкс", "дибонд",
-    "кассет", "вентфасад", "нвф", "полигональн", "входн", "козырек", "козырёк",
-    "обшивк", "облицовк", "фасад",
-    "акрил", "оргстекл", "пвх", "полистирол", "поликарбонат", "пластик",
-    "фанер", "массив", "дерев", "столяр",
+    "кассет", "вентфасад", "нвф", "полигональн", "входную группу", "козырек", "козырёк",
+    "обшивк", "облицовк",
+    "акрил", "оргстекл", "пвх", "полистирол", "поликарбонат",
+    "фанер", "массив", "столяр",
     "искусственный камень", "акриловый камень", "подоконник", "столешниц",
     "вывеск", "объемные буквы", "объёмные буквы", "световой короб", "лайтбокс",
-    "табличк", "стенд", "ресепшн", "стойк", "декор", "панел",
+    "табличк", "стенд", "ресепшн",
     "чпу", "фрезер", "раскро", "пазовк", "развертк", "резк", "гравировк"
 ]
 
 _AI_CACHE = {}
 _GENAI_CLIENT = None
+_LAST_AI_CALL_TS = 0.0
+_REJECTED_SAMPLES = []
 
 def _get_client():
     global _GENAI_CLIENT
@@ -52,6 +54,10 @@ def save_history(seen, filename=HISTORY_FILE):
     with open(filename, "w", encoding="utf-8") as f:
         for item in sorted(list(seen))[-3000:]:
             f.write(item + "\n")
+    if _REJECTED_SAMPLES:
+        print("=== Примеры кандидатов, отсеянных ИИ (для контроля) ===")
+        for sample in _REJECTED_SAMPLES[:5]:
+            print(f"  - {sample}")
 
 def clean_text(raw):
     text = re.sub(r"<[^>]+>", " ", str(raw))
@@ -60,12 +66,17 @@ def clean_text(raw):
     return text
 
 def ask_gemini(text):
+    global _LAST_AI_CALL_TS
     if text in _AI_CACHE:
         return _AI_CACHE[text]
 
     client = _get_client()
     if not client:
         return None
+
+    elapsed = time.time() - _LAST_AI_CALL_TS
+    if elapsed < 4.5:
+        time.sleep(4.5 - elapsed)
 
     prompt = (
         "Ты — менеджер по продажам ЧПУ-производства «DEKOR-KRD» в Краснодаре.\n"
@@ -85,8 +96,9 @@ def ask_gemini(text):
     models_to_try = ["gemini-3.5-flash-lite"]
 
     for model_name in models_to_try:
-        for attempt in range(3):
+        for attempt in range(2):
             try:
+                _LAST_AI_CALL_TS = time.time()
                 response = client.models.generate_content(
                     model=model_name,
                     contents=prompt
@@ -98,8 +110,8 @@ def ask_gemini(text):
             except Exception as e:
                 err_str = str(e)
                 if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
-                    print(f"[ИИ-Анализатор] {model_name} занята (попытка {attempt+1}/3), жду 5 сек...")
-                    time.sleep(5)
+                    print(f"[ИИ-Анализатор] {model_name} занята (попытка {attempt+1}/2), жду 8 сек...")
+                    time.sleep(8)
                     continue
                 print(f"[ИИ-Анализатор] Ошибка ({model_name}): {e}")
                 break
@@ -118,7 +130,10 @@ def is_relevant(text):
 
     ai_res = ask_gemini(text)
     if ai_res is not None:
-        return bool(ai_res.get("is_lead"))
+        is_lead = bool(ai_res.get("is_lead"))
+        if not is_lead and len(_REJECTED_SAMPLES) < 5:
+            _REJECTED_SAMPLES.append(text[:140])
+        return is_lead
 
     if len(t) > 550:
         return False
