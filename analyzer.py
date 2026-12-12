@@ -1,0 +1,157 @@
+import os
+import re
+import json
+import time
+
+HISTORY_FILE = "history.txt"
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
+
+QUICK_STOP = [
+    "#реклама", "о рекламодателе", "erid=", "erid:", "ya.cc/t/",
+    "ваканси", "резюме", "ищу работу", "разнорабоч", "зп ", "зарплат",
+    "гороскоп", "яндекс ед", "промокод", "толстовк", "куртк", "спортивные штаны",
+    "кухонных ножей", "дамасской стали", "фитнес-подписк", "welcome to",
+    "памятник", "44-фз", "223-фз", "госзакуп", "дайджест недели"
+]
+
+TOPIC_HINTS = [
+    "композит", "акп", "алюкобонд", "алтек", "билдэкс", "дибонд",
+    "кассет", "вентфасад", "нвф", "полигональн", "фасад", "входную группу", "входная группа",
+    "акрил", "оргстекл", "пвх", "пластик", "полистирол", "поликарбонат",
+    "фанер", "массив", "дерев", "столяр",
+    "искусственный камень", "акриловый камень", "подоконник", "столешниц",
+    "вывеск", "объемные буквы", "объёмные буквы", "световой короб", "лайтбокс",
+    "чпу", "фрезер", "раскро", "пазовк", "развертк", "лазерн"
+]
+
+_AI_CACHE = {}
+_GENAI_CLIENT = None
+
+def _get_client():
+    global _GENAI_CLIENT
+    if _GENAI_CLIENT is None and GEMINI_API_KEY:
+        try:
+            from google import genai
+            _GENAI_CLIENT = genai.Client(api_key=GEMINI_API_KEY)
+        except Exception as e:
+            print(f"[ИИ-Анализатор] Ошибка инициализации SDK: {e}")
+    return _GENAI_CLIENT
+
+def load_history(filename=HISTORY_FILE):
+    if not os.path.exists(filename):
+        return set()
+    with open(filename, "r", encoding="utf-8") as f:
+        return set(line.strip() for line in f if line.strip())
+
+def save_history(seen, filename=HISTORY_FILE):
+    with open(filename, "w", encoding="utf-8") as f:
+        for item in sorted(list(seen))[-4000:]:
+            f.write(item + "\n")
+
+def clean_text(raw):
+    text = re.sub(r"<[^>]+>", " ", str(raw))
+    text = text.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&#039;", "'")
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+def ask_gemini(text):
+    if text in _AI_CACHE:
+        return _AI_CACHE[text]
+
+    client = _get_client()
+    if not client:
+        return None
+
+    prompt = (
+        "Ты — менеджер по продажам ЧПУ-производства «DEKOR-KRD» в Краснодаре.\n"
+        "Наши услуги: ЧПУ-раскрой и пазовка АКП (композита, от 50 руб/м), резка ПВХ, акрила, полистирола, фанеры, массива, "
+        "изготовление вывесок и объемных букв, проектирование и сборка фасадных кассет из АКП (в т.ч. 3D/полигональных, удаленно по РФ), "
+        "изделия из искусственного акрилового камня. Стол 2000x4000 мм, работаем без выходных.\n\n"
+        "Проанализируй сообщение. Является ли автор ПОТЕНЦИАЛЬНЫМ ЗАКАЗЧИКОМ или ПАРТНЕРОМ (дизайнером, рекламщиком, строителем), которому нужен подрядчик или расчёт?\n"
+        "ОТКЛОНЯЙ (is_lead: false): вакансии и поиск рабочих, рекламу с пометкой erid/#реклама, "
+        "продажу готовых бытовых товаров, новости, приветствия ботов и прямую рекламу чужих цехов.\n\n"
+        "Ответь СТРОГО в формате JSON без markdown:\n"
+        '{"is_lead": true/false, "category": "краткая категория", "reply": "живой вежливый ответ клиенту от лица DEKOR-KRD (2-3 предложения, с призывом скинуть макет или размеры)"}\n\n'
+        f"Текст сообщения:\n{text[:1000]}"
+    )
+
+    models_to_try = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+
+    for model_name in models_to_try:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt
+                )
+                ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
+                parsed = json.loads(ans)
+                _AI_CACHE[text] = parsed
+                return parsed
+            except Exception as e:
+                err_str = str(e)
+                if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
+                    print(f"[ИИ-Анализатор] {model_name} занята (попытка {attempt+1}/2), жду 4 сек...")
+                    time.sleep(4)
+                    continue
+                print(f"[ИИ-Анализатор] Ошибка ({model_name}): {e}")
+                break
+
+    _AI_CACHE[text] = None
+    return None
+
+def is_relevant(text):
+    t = text.lower()
+    if len(t) < 10:
+        return False
+    if any(stop in t for stop in QUICK_STOP):
+        return False
+    if not any(hint in t for hint in TOPIC_HINTS):
+        return False
+
+    ai_res = ask_gemini(text)
+    if ai_res is not None:
+        return bool(ai_res.get("is_lead"))
+
+    self_promo = ["наш цех", "собственное производство", "услуги фрезеровки", "оказываем услуги", "принимаем заказы на"]
+    if any(sp in t for sp in self_promo):
+        return False
+
+    actions = [
+        "ищу", "ищем", "нужен", "нужна", "нужно", "нужны", "требуется", "необходим",
+        "подскаж", "посоветуй", "кто режет", "кто делает", "кто может", "кто сможет",
+        "кто занимается", "где раскроить", "где фрезернуть", "где заказать", "на расчет", "на расчёт",
+        "заказать", "сколько стоит", "цена", "порезать", "фрезернуть", "раскроить", "сделать", "изготовить",
+        "подрядчик", "макет", "чертеж", "чертёж", "развертк", "кассет", "вывеск", "?"
+    ]
+    return any(a in t for a in actions)
+
+def is_safe_for_auto_reply(text):
+    if not is_relevant(text):
+        return False
+    t = text.lower()
+    if len(t) > 700:
+        return False
+    forbidden = ["продам", "продаю", "распродажа", "скидка", "акция", "прайс", "наш цех", "свой цех", "#реклама", "erid"]
+    if any(b in t for b in forbidden):
+        return False
+    ai_res = ask_gemini(text)
+    if ai_res is not None:
+        return bool(ai_res.get("is_lead"))
+    return True
+
+def get_clean_pitch(text):
+    ai_res = ask_gemini(text)
+    if ai_res and ai_res.get("reply"):
+        return ai_res["reply"].strip()
+    return (
+        "Здравствуйте! Увидел ваш запрос. У нас свой ЧПУ-цех DEKOR-KRD в Краснодаре (стол 2000×4000 мм): "
+        "режем и фрезеруем АКП (от 50 ₽/м), ПВХ, акрил, фанеру, делаем кассеты и вывески, работаем без выходных. "
+        "Пришлите макет или размеры — оперативно сделаю расчет!"
+    )
+
+def detect_category(text):
+    ai_res = ask_gemini(text)
+    cat_title = ai_res.get("category") if (ai_res and ai_res.get("category")) else "🎯 Целевой запрос"
+    pitch = get_clean_pitch(text)
+    return f"🤖 *{cat_title}*\n\n💬 *Ответ менеджера:*\n`{pitch}`"
