@@ -1,8 +1,10 @@
 import re
+import gzip
 import time
+import json
 import urllib.request
 import urllib.parse
-import json
+import http.cookiejar
 from analyzer import clean_text, is_relevant, detect_category
 
 MIN_KWORK_BUDGET = 5000
@@ -14,8 +16,7 @@ KWORK_QUERIES = [
     "вывеска",
     "ЧПУ",
     "раскрой",
-    "макет",
-    "листовой"
+    "макет"
 ]
 
 SUPL_QUERIES = [
@@ -30,13 +31,37 @@ SUPL_QUERIES = [
     "пвх"
 ]
 
+
+def _make_opener():
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    opener.addheaders = [
+        ("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
+        ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"),
+        ("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"),
+        ("Accept-Encoding", "gzip, deflate"),
+        ("Connection", "keep-alive"),
+        ("Upgrade-Insecure-Requests", "1")
+    ]
+    return opener
+
+
+def _fetch_html(opener, url, timeout=20):
+    resp = opener.open(url, timeout=timeout)
+    raw = resp.read()
+    if resp.headers.get("Content-Encoding") == "gzip" or raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return raw.decode("utf-8", errors="ignore")
+
+
 def _extract_json_object(text, marker):
     idx = text.find(marker)
     if idx == -1:
         return None
-    start = text.find("{", idx + len(marker))
+    start = text.find("{", idx)
     if start == -1:
         return None
+
     depth = 0
     in_str = False
     escape = False
@@ -57,100 +82,127 @@ def _extract_json_object(text, marker):
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    return text[start:i+1]
+                    try:
+                        return json.loads(text[start:i + 1])
+                    except Exception:
+                        return None
     return None
 
-def run_web_scout(seen):
-    found = []
-    kwork_checked = 0
-    supl_checked = 0
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "ru-RU,ru;q=0.9"
-    }
+
+def _scan_kwork(opener, seen, found):
+    checked = 0
+    kwork_host = ".".join(["kwork", "ru"])
 
     for q in KWORK_QUERIES:
+        url = f"https://{kwork_host}/projects?keyword={urllib.parse.quote(q)}"
         try:
-            url = f"https://kwork.ru/projects?keyword={urllib.parse.quote(q)}&view=0"
-            req = urllib.request.Request(url, headers=headers)
-            html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
-            raw_json = _extract_json_object(html, '"wantsListData":')
-            if not raw_json:
-                continue
-            data = json.loads(raw_json)
-            wants = data.get("wants", [])
+            html = _fetch_html(opener, url, timeout=20)
         except Exception as e:
             print(f"[Разведчик 3 - Kwork] Ошибка по '{q}': {e}")
             continue
 
-        for w in wants[:40]:
-            w_id = w.get("id")
-            if not w_id:
+        data_obj = _extract_json_object(html, "wantsListData")
+        if not data_obj:
+            continue
+
+        wants = []
+        if isinstance(data_obj.get("wants"), list):
+            wants = data_obj["wants"]
+        elif isinstance(data_obj.get("pagination"), dict) and isinstance(data_obj["pagination"].get("data"), list):
+            wants = data_obj["pagination"]["data"]
+
+        for item in wants:
+            want_id = item.get("id")
+            if not want_id:
                 continue
-            link = f"https://kwork.ru/projects/{w_id}/view"
+
+            link = f"https://{kwork_host}/projects/{want_id}/view"
             if link in seen:
                 continue
 
-            kwork_checked += 1
+            price_raw = item.get("priceLimit") or item.get("possiblePriceLimit") or 0
             try:
-                budget = float(w.get("priceLimit") or 0)
+                price_val = int(float(str(price_raw).replace(" ", "")))
             except Exception:
-                budget = 0
+                price_val = 0
 
-            if budget < MIN_KWORK_BUDGET:
-                seen.add(link)
+            if price_val > 0 and price_val < MIN_KWORK_BUDGET:
                 continue
 
-            title = clean_text(w.get("name", ""))
-            desc = clean_text(w.get("description", ""))
-            full_text = f"{title}. {desc} (Бюджет до {int(budget)} руб.)"
+            checked += 1
+            title = clean_text(item.get("name", ""))
+            desc = clean_text(item.get("description", ""))
+            budget_str = f"Бюджет: {price_val} ₽" if price_val > 0 else "Бюджет не указан"
+            full_text = f"{title}. {desc} ({budget_str})"
 
             if is_relevant(full_text):
                 seen.add(link)
                 cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: Kwork от {MIN_KWORK_BUDGET} ₽ ({q})", link, full_text[:500]))
+                found.append((f"{cat}\n📍 Источник: Kwork ({budget_str})", link, full_text[:500]))
 
-        time.sleep(1.0)
+        time.sleep(1.2)
 
-    for sq in SUPL_QUERIES:
+    return checked
+
+
+def _scan_supl(opener, seen, found):
+    checked = 0
+    supl_host = ".".join(["supl", "biz"])
+
+    try:
+        _fetch_html(opener, f"https://{supl_host}/orders/", timeout=15)
+        time.sleep(0.8)
+    except Exception:
+        pass
+
+    for q in SUPL_QUERIES:
+        url = f"https://{supl_host}/orders/?q={urllib.parse.quote(q)}"
         try:
-            url = f"https://supl.biz/orders/?q={urllib.parse.quote(sq)}"
-            req = urllib.request.Request(url, headers=headers)
-            html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
+            html = _fetch_html(opener, url, timeout=20)
         except Exception as e:
-            print(f"[Разведчик 3 - Supl.biz] Ошибка по '{sq}': {e}")
+            print(f"[Разведчик 3 - Supl.biz] Ошибка по '{q}': {e}")
             continue
 
-        links_found = re.findall(r'href="(/orders/[^"]+)"', html)
-        unique_paths = []
-        for p in links_found:
-            if p not in unique_paths and re.search(r'\d+', p):
-                unique_paths.append(p)
+        matches = re.findall(r'href="(/orders/[^"#?]+/)"[^>]*>(.*?)</a>', html, re.S)
+        local_links = set()
 
-        for path in unique_paths[:15]:
-            link = f"https://supl.biz{path}"
-            if link in seen:
+        for rel_url, raw_title in matches:
+            if rel_url in ("/orders/", "/orders/create/"):
                 continue
-            supl_checked += 1
-            try:
-                order_html = urllib.request.urlopen(urllib.request.Request(link, headers=headers), timeout=15).read().decode("utf-8", errors="ignore")
-                h1_m = re.search(r'<h1[^>]*>(.*?)</h1>', order_html, re.S)
-                desc_m = re.search(r'<meta[^>]+name="description"[^>]+content="([^"]+)"', order_html, re.I)
-                title = clean_text(h1_m.group(1)) if h1_m else ""
-                desc = clean_text(desc_m.group(1)) if desc_m else ""
-                full_text = f"{title}. {desc}".strip()
-                if not full_text:
-                    continue
-                if is_relevant(full_text):
-                    seen.add(link)
-                    cat = detect_category(full_text)
-                    found.append((f"{cat}\n📍 Источник: B2B-биржа Supl.biz ({sq})", link, full_text[:500]))
-                time.sleep(0.6)
-            except Exception:
+            full_link = f"https://{supl_host}{rel_url}"
+            if full_link in seen or full_link in local_links:
+                continue
+            local_links.add(full_link)
+
+            title = clean_text(raw_title)
+            if len(title) < 8:
                 continue
 
-        time.sleep(1.0)
+            checked += 1
+            pos = html.find(rel_url)
+            snippet_raw = html[pos:pos + 1200] if pos != -1 else ""
+            snippet = clean_text(snippet_raw)
+            full_text = f"{title}. {snippet[:400]}"
 
-    print(f"[Разведчик 3 - Биржи] Kwork проверено: {kwork_checked} (порог {MIN_KWORK_BUDGET} ₽) | Supl.biz B2B проверено: {supl_checked} | Найдено: {len(found)}")
+            if is_relevant(full_text):
+                seen.add(full_link)
+                cat = detect_category(full_text)
+                found.append((f"{cat}\n📍 Источник: Supl.biz B2B ({q})", full_link, full_text[:500]))
+
+        time.sleep(1.2)
+
+    return checked
+
+
+def run_web_scout(seen):
+    found = []
+    opener = _make_opener()
+
+    kwork_checked = _scan_kwork(opener, seen, found)
+    supl_checked = _scan_supl(opener, seen, found)
+
+    print(
+        f"[Разведчик 3 - Биржи] Kwork проверено: {kwork_checked} (порог {MIN_KWORK_BUDGET} ₽) | "
+        f"Supl.biz B2B проверено: {supl_checked} | Найдено: {len(found)}"
+    )
     return found
