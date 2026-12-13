@@ -14,26 +14,27 @@ ALLOWED_CHANNEL_KEYWORDS = [
     "заказ", "подряд", "мебел", "краснодар", "кубан", "юг", "сочи", "новоросс", "анапа", "бизнес", "барахолк", "объявлен"
 ]
 
+# Уточненные глобальные запросы для поиска по открытым чатам Telegram (с гео-привязкой и контекстом)
 GLOBAL_TG_QUERIES = [
-    "фрезеровка",
-    "раскрой",
-    "композит",
-    "акп",
-    "кассеты",
-    "вывеска",
-    "объемные буквы",
-    "фанера",
-    "акрил",
-    "оргстекло",
-    "вентфасад",
-    "искусственный камень",
-    "чпу"
+    "фрезеровка краснодар",
+    "раскрой краснодар",
+    "композит краснодар",
+    "фрезеровка акп",
+    "фасадные кассеты",
+    "вывеска краснодар",
+    "объемные буквы краснодар",
+    "раскрой фанеры краснодар",
+    "резка акрила краснодар",
+    "оргстекло краснодар",
+    "вентфасад краснодар",
+    "чпу краснодар",
+    "ищу фрезеровку"
 ]
 
 def run_tg_scout(seen):
     api_id = os.environ.get("TG_API_ID") or ""
     api_hash = os.environ.get("TG_API_HASH") or ""
-    session_str = os.environ.get("TG_SESSION") or ""
+    session_str = (os.environ.get("TG_SESSION") or "").strip()
 
     found = []
     replied_users = load_history(REPLIED_USERS_FILE)
@@ -108,7 +109,7 @@ def run_tg_scout(seen):
                     replied_users.add(sender_id)
                     auto_sent_count += 1
                     auto_status = "\n✅ *АВТОПИЛОТ: Предложение отправлено клиенту в личку!*"
-                    time.sleep(random.uniform(10.0, 18.0))
+                    time.sleep(random.uniform(12.0, 20.0))
                 except Exception as send_err:
                     auto_status = f"\n⚠️ *Автоответ не отправлен:* {send_err}"
 
@@ -119,10 +120,11 @@ def run_tg_scout(seen):
             me = client.get_me()
             me_id = getattr(me, "id", None)
 
+            # 1. Проверяем ваши подписки (чаты и каналы)
             for dialog in client.iter_dialogs(limit=400):
                 title = dialog.name or ""
                 title_low = title.lower()
-                if "чп краснодар" in title_low or "новости" in title_low or "сводк" in title_low:
+                if any(bad in title_low for bad in ["чп краснодар", "новости", "сводк", "дтп", "афиша"]):
                     continue
                 entity = dialog.entity
                 if isinstance(entity, User) or getattr(entity, "bot", False):
@@ -142,7 +144,11 @@ def run_tg_scout(seen):
                     except Exception:
                         continue
 
-            discovery_terms = ["реклама краснодар", "стройка краснодар", "чпу заказы", "мебельщики краснодар", "дизайнеры краснодар"]
+            # 2. Ищем новые открытые чаты Краснодара и ЮФО
+            discovery_terms = [
+                "реклама краснодар", "стройка краснодар", "чпу заказы",
+                "мебельщики краснодар", "дизайнеры краснодар", "фасады краснодар"
+            ]
             for d_term in discovery_terms:
                 try:
                     res = client(SearchRequest(q=d_term, limit=15))
@@ -162,10 +168,11 @@ def run_tg_scout(seen):
                                 process_message(client, msg, f"Открытый чат: {chat_title}", chat, chat_user, me_id)
                         except Exception:
                             continue
-                    time.sleep(1.0)
+                    time.sleep(1.5)
                 except Exception as e:
                     print(f"[Разведчик 1 - TG Discovery] Поиск '{d_term}': {e}")
 
+            # 3. Глобальный поиск по ключевым запросам Краснодара
             for query in GLOBAL_TG_QUERIES:
                 try:
                     for msg in client.iter_messages(None, search=query, limit=50):
@@ -177,13 +184,14 @@ def run_tg_scout(seen):
                         chat_title = getattr(chat, "title", None) or getattr(chat, "username", "Поиск TG")
                         chat_user = getattr(chat, "username", None)
                         process_message(client, msg, f"Поиск TG ({chat_title})", chat, chat_user, me_id)
-                    time.sleep(0.8)
+                    time.sleep(1.2)
                 except Exception as e:
                     print(f"[Разведчик 1 - TG Global] Ошибка по '{query}': {e}")
                     continue
 
     except Exception as e:
         print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
+        print("[Разведчик 1 - TG] Подсказка: перевыпустите строку TG_SESSION и обновите секрет в GitHub Actions.")
 
     save_history(replied_users, REPLIED_USERS_FILE)
     print(f"[Разведчик 1 - TG] Площадок: {checked_count} | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
