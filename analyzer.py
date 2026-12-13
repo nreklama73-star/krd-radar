@@ -3,7 +3,6 @@ import re
 import json
 import time
 
-# Импортируем усиленные фильтры из вашего нового файла filter_config.py
 try:
     from filter_config import HARD_STOP_WORDS, INTENT_MARKERS
 except ImportError:
@@ -22,7 +21,6 @@ QUICK_STOP = list(set([
     "44-фз", "223-фз", "госзакуп", "дайджест недели",
     " сво ", " всу ", "депутат", "показываем реальный кейс", "кухонный гарнитур",
     "tg_analytics_bot", "парфюм", "косметик", "конфет", "сладкие подарки", "сертификат на",
-    # Новые стоп-слова по итогам анализа мусора от 13.12:
     "наша первая работа", "как вам?", "оцените работу", "сделали на заказ",
     "вход свободный", "дресс-код", "мастер-класс", "приходите на", "дом книги",
     "подрядчик монтирует", "в 48-ой школе", "в школе", "ремонт отмостки",
@@ -42,7 +40,6 @@ TOPIC_HINTS = [
     "чпу", "фрезер", "раскро", "пазовк", "развертк", "гравировк"
 ]
 
-# Строгие маркеры того, что клиент ищет исполнителя (без одиночного "?")
 STRICT_ORDER_SIGNALS = list(set([
     "ищу", "ищем", "нужен", "нужна", "нужно", "нужны",
     "подскажите где", "подскажите кто", "посоветуйте",
@@ -124,45 +121,50 @@ def ask_gemini(text):
         f"Текст сообщения:\n{text[:1000]}"
     )
 
-    try:
-        _LAST_AI_CALL_TS = time.time()
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt
-        )
-        ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
-        parsed = json.loads(ans)
-        _AI_CACHE[text] = parsed
-        _AI_FAIL_STREAK = 0
-        return parsed
-    except Exception as e:
-        _AI_FAIL_STREAK += 1
-        print(f"[ИИ-Анализатор] Пропуск ИИ ({_AI_FAIL_STREAK}/3): {e}")
-        if _AI_FAIL_STREAK >= 3:
-            print("[ИИ-Анализатор] Сервер ИИ перегружен — переключаюсь на строгий локальный фильтр до конца цикла.")
-            _AI_DISABLED_FOR_RUN = True
-        _AI_CACHE[text] = None
-        return None
+    models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.5-flash-lite"]
+    last_err = None
+
+    for model_name in models_to_try:
+        try:
+            _LAST_AI_CALL_TS = time.time()
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt
+            )
+            ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
+            parsed = json.loads(ans)
+            _AI_CACHE[text] = parsed
+            _AI_FAIL_STREAK = 0
+            return parsed
+        except Exception as e:
+            last_err = e
+            if "503" in str(e) or "429" in str(e):
+                time.sleep(1.5)
+                continue
+            break
+
+    _AI_FAIL_STREAK += 1
+    print(f"[ИИ-Анализатор] Пропуск ИИ ({_AI_FAIL_STREAK}/3): {last_err}")
+    if _AI_FAIL_STREAK >= 3:
+        print("[ИИ-Анализатор] Сервер ИИ перегружен — переключаюсь на строгий локальный фильтр до конца цикла.")
+        _AI_DISABLED_FOR_RUN = True
+    _AI_CACHE[text] = None
+    return None
 
 def is_relevant(text):
     t = text.lower()
     if len(t) < 20:
         return False
 
-    # 1. Мгновенный отсев по расширенному списку стоп-слов
     if any(stop in t for stop in QUICK_STOP):
         return False
 
-    # 2. Проверка наличия профильного материала или изделия
     if not any(hint in t for hint in TOPIC_HINTS):
         return False
 
-    # 3. Обязательное наличие намерения заказать/найти исполнителя ДО вызова ИИ
-    # (экономит лимиты Gemini и не пускает мусор при падении ИИ)
     if not any(sig in t for sig in STRICT_ORDER_SIGNALS):
         return False
 
-    # 4. Проверка через ИИ
     ai_res = ask_gemini(text)
     if ai_res is not None:
         is_lead = bool(ai_res.get("is_lead"))
@@ -170,7 +172,6 @@ def is_relevant(text):
             _REJECTED_SAMPLES.append(text[:140])
         return is_lead
 
-    # 5. Если ИИ недоступен (лимит 429) — пропускаем только короткие, четкие запросы
     if len(t) > 450:
         return False
 
