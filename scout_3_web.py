@@ -16,19 +16,32 @@ KWORK_QUERIES = [
     "вывеска",
     "ЧПУ",
     "раскрой",
-    "макет"
+    "макет",
+    "развертка"
+]
+
+# Стоп-слова для Kwork (отсекаем программирование, игры и полиграфию до ИИ)
+KWORK_NOISE = [
+    "сайт", "лендинг", "логотип", "визитк", "буклет", "инфографик",
+    "wildberries", "ozon", "маркетплейс", "игра", "персонаж", "анимац",
+    "blender", "unreal", "unity", "банер", "баннер для соцсетей"
 ]
 
 SUPL_QUERIES = [
     "композит",
     "акп",
     "фасадные кассеты",
+    "3d фасад",
+    "вентфасад",
     "фрезеровка",
     "раскрой",
     "вывеска",
     "объемные буквы",
     "акрил",
-    "пвх"
+    "оргстекло",
+    "пвх",
+    "изделия из фанеры",
+    "таблички"
 ]
 
 
@@ -129,16 +142,23 @@ def _scan_kwork(opener, seen, found):
             if price_val > 0 and price_val < MIN_KWORK_BUDGET:
                 continue
 
-            checked += 1
             title = clean_text(item.get("name", ""))
             desc = clean_text(item.get("description", ""))
-            budget_str = f"Бюджет: {price_val} ₽" if price_val > 0 else "Бюджет не указан"
-            full_text = f"{title}. {desc} ({budget_str})"
+            raw_combined = f"{title}. {desc}"
 
-            if is_relevant(full_text):
+            if any(noise in raw_combined.lower() for noise in KWORK_NOISE):
+                continue
+
+            checked += 1
+            budget_str = f"Бюджет: {price_val} ₽" if price_val > 0 else "Бюджет не указан"
+            # Добавляем маркер заказа биржи, чтобы analyzer.py не требовал слово "ищу"
+            check_text = f"[Заказ с биржи Kwork: нужно сделать] {raw_combined} ({budget_str})"
+            display_text = f"{raw_combined} ({budget_str})"
+
+            if is_relevant(check_text):
                 seen.add(link)
-                cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: Kwork ({budget_str})", link, full_text[:500]))
+                cat = detect_category(check_text)
+                found.append((f"{cat}\n📍 Источник: Kwork ({budget_str})", link, display_text[:500]))
 
         time.sleep(1.2)
 
@@ -182,12 +202,14 @@ def _scan_supl(opener, seen, found):
             pos = html.find(rel_url)
             snippet_raw = html[pos:pos + 1200] if pos != -1 else ""
             snippet = clean_text(snippet_raw)
-            full_text = f"{title}. {snippet[:400]}"
+            display_text = f"{title}. {snippet[:400]}"
+            # Добавляем маркер B2B-заказа, чтобы analyzer.py проверял только тематику и стоп-слова
+            check_text = f"[B2B заказ с биржи Supl.biz: нужно изготовить] {display_text}"
 
-            if is_relevant(full_text):
+            if is_relevant(check_text):
                 seen.add(full_link)
-                cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: Supl.biz B2B ({q})", full_link, full_text[:500]))
+                cat = detect_category(check_text)
+                found.append((f"{cat}\n📍 Источник: Supl.biz B2B ({q})", full_link, display_text[:500]))
 
         time.sleep(1.2)
 
@@ -206,3 +228,4 @@ def run_web_scout(seen):
         f"Supl.biz B2B проверено: {supl_checked} | Найдено: {len(found)}"
     )
     return found
+
