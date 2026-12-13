@@ -1,220 +1,200 @@
 import os
-import re
-import json
 import time
+import random
+from datetime import datetime, timedelta, timezone
+from analyzer import clean_text, is_relevant, detect_category, is_safe_for_auto_reply, get_clean_pitch, load_history, save_history
 
-try:
-    from filter_config import HARD_STOP_WORDS, INTENT_MARKERS
-except ImportError:
-    HARD_STOP_WORDS = []
-    INTENT_MARKERS = []
+MAX_AGE_HOURS = 120
+AUTO_SEND_ENABLED = True
+MAX_AUTO_REPLIES_PER_RUN = 3
+REPLIED_USERS_FILE = "replied_users.txt"
 
-HISTORY_FILE = "history.txt"
-GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
-
-QUICK_STOP = list(set([
-    "#реклама", "о рекламодателе", "erid=", "erid:", "ya.cc/t/",
-    "ваканси", "резюме", "ищу работу", "разнорабоч", "требуются", "требуется",
-    "фасадчики", "фасадчиков", "монтажники", "монтажников", "смена", "зп ", "зарплат",
-    "гороскоп", "яндекс ед", "промокод", "толстовк", "куртк", "спортивные штаны",
-    "кухонных ножей", "дамасской стали", "фитнес-подписк", "welcome to",
-    "44-фз", "223-фз", "госзакуп", "дайджест недели",
-    " сво ", " всу ", "депутат", "показываем реальный кейс", "кухонный гарнитур",
-    "tg_analytics_bot", "парфюм", "косметик", "конфет", "сладкие подарки", "сертификат на",
-    "наша первая работа", "как вам?", "оцените работу", "сделали на заказ",
-    "вход свободный", "дресс-код", "мастер-класс", "приходите на", "дом книги",
-    "подрядчик монтирует", "в 48-ой школе", "в школе", "ремонт отмостки",
-    "магнитол", "аудиокассет", "3д принтер", "3d принтер", "светопровод",
-    "помогаем студентам", "угасает бизнес", "новости краснодара",
-    "присадка", "базовой версии", "шкафы-купе", "шкаф-купе", "гардеробы",
-    "вашему производству", "реагируем на ваш запрос", "сверх-звуковой", "сверхзвуковой",
-    "предлагаем услуги", "оказываем услуги", "принимаем заказы", "выполним раскрой",
-    "выполним фрезеровку", "собственное производство", "работаем без посредников",
-    "wildberries", "ozon", "артикул вб", "артикул озон", "набор конфет", "букет из"
-] + HARD_STOP_WORDS))
-
-TOPIC_HINTS = [
-    "композит", "акп", "алюкобонд", "алтек", "билдэкс", "дибонд",
-    "фасадных кассет", "фасадные кассеты", "вентфасад", "нвф", "полигональн",
-    "входную группу", "козырек", "козырёк", "обшивк", "облицовк",
-    "акрил", "оргстекл", "пвх", "полистирол", "поликарбонат",
-    "фанер", "массив", "столяр", "из дерева", "деревянн",
-    "искусственный камень", "акриловый камень", "подоконник", "столешниц",
-    "вывеск", "объемные буквы", "объёмные буквы", "световой короб", "лайтбокс",
-    "табличк", "стенд", "ресепшн", "фотозон", "сувенир", "ключниц", "подсвечник",
-    "чпу", "фрезер", "раскро", "пазовк", "развертк", "гравировк",
-    "подарок", "подарк", "именн", "шкатулк", "нарды", "часы настенные", "ночник", "метрик"
+ALLOWED_CHANNEL_KEYWORDS = [
+    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн",
+    "заказ", "подряд", "мебел", "краснодар", "кубан", "юг", "сочи", "новоросс", "анапа",
+    "бизнес", "барахолк", "объявлен", "подарк", "сувенир", "гравировк"
 ]
 
-STRICT_ORDER_SIGNALS = [
-    "ищу", "ищем", "нужен подрядчик", "нужен цех", "нужен чпу", "нужен фрезер",
-    "нужна фрезеровка", "нужен раскрой", "нужна вывеска", "нужны буквы",
-    "нужна гравировка", "нужен подарок", "нужны подарки", "нужен сувенир",
-    "нужно вырезать", "нужно раскроить", "нужно отфрезеровать", "нужно сделать", "нужно изготовить",
-    "подскажите где", "подскажите кто", "посоветуйте",
-    "кто режет", "кто фрезерует", "кто делает", "кто сделает", "кто гравирует",
-    "кто может", "кто занимается", "где раскроить", "где фрезернуть",
-    "где вырезать", "где заказать", "где сделать гравировку", "на расчет", "на расчёт",
-    "просчитать", "рассчитать стоимость", "заказать", "сколько стоит",
-    "порезать", "фрезернуть", "раскроить", "изготовить", "выгравировать",
-    "обшить", "облицевать", "подрядчик", "субподряд", "куплю услуги",
-    "заказ с биржи", "на заказ"
+GLOBAL_TG_QUERIES = [
+    "фрезеровка краснодар",
+    "раскрой краснодар",
+    "композит краснодар",
+    "фрезеровка акп",
+    "фасадные кассеты",
+    "вывеска краснодар",
+    "объемные буквы краснодар",
+    "раскрой фанеры краснодар",
+    "резка акрила краснодар",
+    "оргстекло краснодар",
+    "вентфасад краснодар",
+    "чпу краснодар",
+    "ищу фрезеровку",
+    "нужен подарок краснодар",
+    "хочу купить подарок краснодар",
+    "оригинальный подарок краснодар",
+    "подарок на новый год краснодар",
+    "гравировка краснодар"
 ]
 
-_AI_CACHE = {}
-_GENAI_CLIENT = None
-_LAST_AI_CALL_TS = 0.0
-_AI_FAIL_STREAK = 0
-_AI_DISABLED_FOR_RUN = False
-_REJECTED_SAMPLES = []
+def run_tg_scout(seen):
+    api_id = os.environ.get("TG_API_ID") or ""
+    api_hash = os.environ.get("TG_API_HASH") or ""
+    session_str = (os.environ.get("TG_SESSION") or "").strip()
 
-def _get_client():
-    global _GENAI_CLIENT
-    if _GENAI_CLIENT is None and GEMINI_API_KEY:
-        try:
-            from google import genai
-            _GENAI_CLIENT = genai.Client(api_key=GEMINI_API_KEY)
-        except Exception as e:
-            print(f"[ИИ-Анализатор] Ошибка инициализации SDK: {e}")
-    return _GENAI_CLIENT
+    found = []
+    replied_users = load_history(REPLIED_USERS_FILE)
+    auto_sent_count = 0
+    min_dt = datetime.now(timezone.utc) - timedelta(hours=MAX_AGE_HOURS)
+    tg_host = ".".join(["t", "me"])
+    checked_count = 0
+    total_msgs_scanned = 0
+    checked_ids = set()
 
-def load_history(filename=HISTORY_FILE):
-    if not os.path.exists(filename):
-        return set()
-    with open(filename, "r", encoding="utf-8") as f:
-        return set(line.strip() for line in f if line.strip())
+    if not (api_id and api_hash and session_str):
+        print("[Разведчик 1 - TG] Внимание: не заданы секреты TG_API_ID / TG_API_HASH / TG_SESSION")
+        return found
 
-def save_history(seen, filename=HISTORY_FILE):
-    with open(filename, "w", encoding="utf-8") as f:
-        for item in sorted(list(seen))[-3000:]:
-            f.write(item + "\n")
-    if _REJECTED_SAMPLES:
-        print("=== Примеры кандидатов, отсеянных ИИ (для контроля) ===")
-        for sample in _REJECTED_SAMPLES[:5]:
-            print(f"  - {sample}")
+    from telethon.sync import TelegramClient
+    from telethon.sessions import StringSession
+    from telethon.tl.types import User
+    from telethon.tl.functions.contacts import SearchRequest
 
-def clean_text(raw):
-    text = re.sub(r"<[^>]+>", " ", str(raw))
-    text = text.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("'", "'")
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
+    def process_message(client, msg, source_title, entity, username=None, me_id=None):
+        nonlocal auto_sent_count, total_msgs_scanned
+        if not msg or not getattr(msg, "text", None) or not getattr(msg, "date", None):
+            return
+        if msg.date < min_dt:
+            return
 
-def ask_gemini(text):
-    global _LAST_AI_CALL_TS, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN
-    if text in _AI_CACHE:
-        return _AI_CACHE[text]
+        if isinstance(entity, User) or getattr(entity, "bot", False):
+            return
 
-    if _AI_DISABLED_FOR_RUN:
-        return None
+        sender = getattr(msg, "sender", None)
+        if sender and getattr(sender, "bot", False):
+            return
+        if me_id and sender and getattr(sender, "id", None) == me_id:
+            return
 
-    client = _get_client()
-    if not client:
-        return None
+        total_msgs_scanned += 1
 
-    elapsed = time.time() - _LAST_AI_CALL_TS
-    if elapsed < 4.5:
-        time.sleep(4.5 - elapsed)
+        if username:
+            link = f"https://{tg_host}/{username}/{msg.id}"
+        else:
+            clean_id = str(entity.id).replace("-100", "")
+            link = f"https://{tg_host}/c/{clean_id}/{msg.id}"
 
-    prompt = (
-        "Ты — строгий B2B и B2C фильтр заказов для ЧПУ-производства и мастерской «DEKOR-KRD» в Краснодаре.\n"
-        "Наши услуги:\n"
-        "1. ЧПУ-раскрой и пазовка АКП (композита, от 50 руб/м.п.), резка ПВХ, акрила, полистирола, фанеры и массива.\n"
-        "2. Изготовление вывесок, лайтбоксов, табличек, объемных букв, входных групп и 3D-фасадов из АКП.\n"
-        "3. Изготовление индивидуальных и оригинальных подарков на заказ из дерева, фанеры, акрила (шкатулки, ключницы, ночники, именные подарки, сувениры), а также лазерная и фрезерная гравировка на подарках и изделиях.\n\n"
-        "Проанализируй сообщение. Ищет ли автор прямо сейчас исполнителя, чтобы ЗАКАЗАТЬ или КУПИТЬ за деньги изготовление, резку, гравировку или индивидуальный подарок?\n"
-        "СТРОГО ОТКЛОНЯЙ (is_lead: false) в 100% случаев:\n"
-        "1. Рекламу конкурентов, мастерских и цехов, которые САМИ предлагают свои услуги или продают свои готовые подарки.\n"
-        "2. Посты мастеров, которые хвастаются своей работой ('наша первая работа', 'сделали на заказ', 'оцените').\n"
-        "3. Ссылки на маркетплейсы (Wildberries, Ozon), сладкие подарки, цветы, одежду, косметику.\n"
-        "4. Городские афиши мероприятий, новости города, вакансии и поиск работы.\n\n"
-        "Ответь СТРОГО в формате JSON без markdown:\n"
-        '{"is_lead": true/false, "category": "краткая категория", "reply": "живой вежливый ответ клиенту от лица DEKOR-KRD (2-3 предложения, с призывом скинуть идею, макет или размеры)"}\n\n'
-        f"Текст сообщения:\n{text[:1000]}"
-    )
+        if link in seen:
+            return
 
-    last_err = None
-    for attempt in range(3):
-        try:
-            _LAST_AI_CALL_TS = time.time()
-            response = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=prompt
-            )
-            ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
-            parsed = json.loads(ans)
-            _AI_CACHE[text] = parsed
-            _AI_FAIL_STREAK = 0
-            return parsed
-        except Exception as e:
-            last_err = e
-            if "503" in str(e) or "429" in str(e):
-                time.sleep(3.0 * (attempt + 1))
-                continue
-            break
+        cleaned = clean_text(msg.text)
+        context_text = f"[Источник: {source_title}] {cleaned}"
 
-    _AI_FAIL_STREAK += 1
-    print(f"[ИИ-Анализатор] Пропуск ИИ ({_AI_FAIL_STREAK}/3): {last_err}")
-    if _AI_FAIL_STREAK >= 3:
-        print("[ИИ-Анализатор] Сервер ИИ перегружен — переключаюсь на строгий локальный фильтр до конца цикла.")
-        _AI_DISABLED_FOR_RUN = True
-    _AI_CACHE[text] = None
-    return None
+        if is_relevant(context_text):
+            seen.add(link)
+            cat = detect_category(context_text)
+            is_real_person = isinstance(sender, User) and not getattr(sender, "bot", False)
+            sender_id = str(sender.id) if is_real_person else ""
+            sender_username = getattr(sender, "username", None) if is_real_person else None
 
-def is_relevant(text):
-    t = text.lower()
-    if len(t) < 20:
-        return False
+            sender_info = f" | Автор: @{sender_username}" if sender_username else ""
+            auto_status = ""
 
-    if any(stop in t for stop in QUICK_STOP):
-        return False
+            if (
+                AUTO_SEND_ENABLED
+                and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
+                and is_real_person
+                and sender_id
+                and sender_id not in replied_users
+                and is_safe_for_auto_reply(cleaned)
+            ):
+                try:
+                    pitch_text = get_clean_pitch(context_text)
+                    client.send_message(sender, pitch_text)
+                    replied_users.add(sender_id)
+                    auto_sent_count += 1
+                    auto_status = "\n✅ *АВТОПИЛОТ: Предложение отправлено клиенту в личку!*"
+                    time.sleep(random.uniform(12.0, 20.0))
+                except Exception as send_err:
+                    auto_status = f"\n⚠️ *Автоответ не отправлен:* {send_err}"
 
-    if not any(hint in t for hint in TOPIC_HINTS):
-        return False
+            found.append((f"{cat}{auto_status}\n📍 Источник: {source_title}{sender_info}", link, cleaned[:500]))
 
-    if not any(sig in t for sig in STRICT_ORDER_SIGNALS):
-        return False
+    try:
+        with TelegramClient(StringSession(session_str), int(api_id), api_hash) as client:
+            me = client.get_me()
+            me_id = getattr(me, "id", None)
 
-    ai_res = ask_gemini(text)
-    if ai_res is not None:
-        is_lead = bool(ai_res.get("is_lead"))
-        if not is_lead and len(_REJECTED_SAMPLES) < 5:
-            _REJECTED_SAMPLES.append(text[:140])
-        return is_lead
+            for dialog in client.iter_dialogs(limit=400):
+                title = dialog.name or ""
+                title_low = title.lower()
+                if any(bad in title_low for bad in ["чп краснодар", "новости", "сводк", "дтп", "афиша"]):
+                    continue
+                entity = dialog.entity
+                if isinstance(entity, User) or getattr(entity, "bot", False):
+                    continue
+                username = getattr(entity, "username", None)
 
-    if len(t) > 450:
-        return False
+                if dialog.is_group or (dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS)):
+                    if entity.id in checked_ids:
+                        continue
+                    checked_ids.add(entity.id)
+                    checked_count += 1
+                    try:
+                        for msg in client.iter_messages(entity, limit=250):
+                            if msg.date and msg.date < min_dt:
+                                break
+                            process_message(client, msg, title, entity, username, me_id)
+                    except Exception:
+                        continue
 
-    return True
+            discovery_terms = [
+                "реклама краснодар", "стройка краснодар", "чпу заказы",
+                "мебельщики краснодар", "дизайнеры краснодар", "фасады краснодар",
+                "подарки краснодар", "барахолка краснодар"
+            ]
+            for d_term in discovery_terms:
+                try:
+                    res = client(SearchRequest(q=d_term, limit=15))
+                    for chat in getattr(res, "chats", []):
+                        if chat.id in checked_ids:
+                            continue
+                        if not getattr(chat, "megagroup", False):
+                            continue
+                        checked_ids.add(chat.id)
+                        checked_count += 1
+                        chat_title = getattr(chat, "title", d_term)
+                        chat_user = getattr(chat, "username", None)
+                        try:
+                            for msg in client.iter_messages(chat, limit=100):
+                                if msg.date and msg.date < min_dt:
+                                    break
+                                process_message(client, msg, f"Открытый чат: {chat_title}", chat, chat_user, me_id)
+                        except Exception:
+                            continue
+                    time.sleep(1.5)
+                except Exception as e:
+                    print(f"[Разведчик 1 - TG Discovery] Поиск '{d_term}': {e}")
 
-def is_safe_for_auto_reply(text):
-    if not is_relevant(text):
-        return False
-    t = text.lower()
-    if len(t) < 25 or len(t) > 550:
-        return False
-    forbidden = [
-        "продам", "продаю", "распродажа", "скидка", "акция", "прайс",
-        "наш цех", "свой цех", "#реклама", "erid", "наша первая работа", "вход свободный"
-    ]
-    if any(b in t for b in forbidden):
-        return False
-    ai_res = ask_gemini(text)
-    if ai_res is not None:
-        return bool(ai_res.get("is_lead"))
-    return True
+            for query in GLOBAL_TG_QUERIES:
+                try:
+                    for msg in client.iter_messages(None, search=query, limit=50):
+                        if msg.date and msg.date < min_dt:
+                            continue
+                        chat = msg.chat
+                        if not chat or isinstance(chat, User) or getattr(chat, "bot", False):
+                            continue
+                        chat_title = getattr(chat, "title", None) or getattr(chat, "username", "Поиск TG")
+                        chat_user = getattr(chat, "username", None)
+                        process_message(client, msg, f"Поиск TG ({chat_title})", chat, chat_user, me_id)
+                    time.sleep(1.2)
+                except Exception as e:
+                    print(f"[Разведчик 1 - TG Global] Ошибка по '{query}': {e}")
+                    continue
 
-def get_clean_pitch(text):
-    ai_res = ask_gemini(text)
-    if ai_res and ai_res.get("reply"):
-        return ai_res["reply"].strip()
-    return (
-        "Здравствуйте! Увидел ваш запрос. У нас свой ЧПУ-цех и мастерская DEKOR-KRD в Краснодаре: "
-        "режем и фрезеруем АКП, ПВХ, акрил, фанеру, делаем гравировку, 3D-фасады, вывески и индивидуальные подарки из дерева и акрила на заказ. "
-        "Пришлите идею, макет или размеры — оперативно сделаю расчёт!"
-    )
+    except Exception as e:
+        print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
+        print("[Разведчик 1 - TG] Подсказка: перевыпустите строку TG_SESSION и обновите секрет в GitHub Actions.")
 
-def detect_category(text):
-    ai_res = ask_gemini(text)
-    cat_title = ai_res.get("category") if (ai_res and ai_res.get("category")) else "🎯 Целевой запрос"
-    pitch = get_clean_pitch(text)
-    return f"🤖 *{cat_title}*\n\n💬 *Ответ менеджера:*\n`{pitch}`"
+    save_history(replied_users, REPLIED_USERS_FILE)
+    print(f"[Разведчик 1 - TG] Площадок: {checked_count} | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
+    return found
