@@ -10,11 +10,11 @@ HEADERS = {
 }
 
 RSS_FEEDS = [
-    ("Хабр Фриланс (Все заказы)", "https" + "://https://habr.com"),
-    ("Форум CNC-Club (Заказы)", "https" + "://www.cnc-club.ru/forum/feed.php"),
+    ("Хабр Фриланс (Задачи)", "https://habr.com"),
+    ("Форум CNC-Club (Заказы)", "https://cnc-club.ru"),
 ]
 
-ATOM_NS = "{http:" + "https://w3.org}"
+ATOM_NS = "{http://w3.org}"
 
 def _fetch_text(url, timeout=15):
     req = urllib.request.Request(url, headers=HEADERS)
