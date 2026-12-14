@@ -4,7 +4,6 @@ import urllib.request
 import urllib.parse
 from analyzer import load_history, save_history
 from scout_1_tg import run_tg_scout
-from scout_2_vk import run_vk_scout
 from scout_3_web import run_web_scout
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or ""
@@ -29,7 +28,7 @@ def send_telegram(text):
         print(f"Ошибка отправки в Telegram с Markdown, пробую без разметки: {e}")
         data_plain = urllib.parse.urlencode({
             "chat_id": CHAT_ID,
-            "text": text.replace("`", "").replace("*", ""),
+            "text": text.replace("*", ""),
             "disable_web_page_preview": True
         }).encode("utf-8")
         try:
@@ -42,10 +41,9 @@ def main():
     seen = load_history()
 
     results_tg = run_tg_scout(seen)
-    results_vk = run_vk_scout(seen)
     results_web = run_web_scout(seen)
 
-    all_found = results_tg + results_vk + results_web
+    all_found = results_tg + results_web
 
     for source, link, snippet in all_found:
         msg = f"🔥 {source}\n\n📝 *Запрос клиента:*\n{snippet}\n\n🔗 [Перейти к заказу]({link})"
@@ -56,14 +54,14 @@ def main():
 
     summary = (
         f"Итог цикла: всего найдено {len(all_found)} "
-        f"(TG: {len(results_tg)}, VK: {len(results_vk)}, Биржи: {len(results_web)})"
+        f"(TG: {len(results_tg)}, Биржи: {len(results_web)})"
     )
     print(summary)
 
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and len(all_found) == 0:
         send_telegram(
             f"🛠 Тестовый запуск завершен.\n{summary}\n"
-            f"Все 3 разведчика отработали штатно. По расписанию бот пишет только при появлении новых заказов."
+            f"Разведчики TG и Бирж отработали штатно. По расписанию бот пишет только при появлении новых заказов."
         )
 
 if __name__ == "__main__":
