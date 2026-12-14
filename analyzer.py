@@ -1,16 +1,13 @@
-import os
-import re
-import json
-import time
+import os, re, json, time
 
 try:
     from filter_config import HARD_STOP_WORDS, INTENT_MARKERS
 except ImportError:
-    HARD_STOP_WORDS = []
-    INTENT_MARKERS = []
+    HARD_STOP_WORDS, INTENT_MARKERS = [], []
 
 HISTORY_FILE = "history.txt"
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
+MAX_AI_CALLS_PER_RUN = 15
 
 QUICK_STOP = list(set([
     "#реклама", "о рекламодателе", "erid=", "erid:", "ya.cc/t/",
@@ -67,18 +64,11 @@ STRICT_ORDER_SIGNALS = [
     "заказ с биржи", "на заказ"
 ]
 
-_AI_CACHE = {}
-_GENAI_CLIENT = None
-_LAST_AI_CALL_TS = 0.0
-_AI_FAIL_STREAK = 0
-_AI_DISABLED_FOR_RUN = False
-_REJECTED_SAMPLES = []
-
+_AI_CACHE, _GENAI_CLIENT, _REJECTED_SAMPLES = {}, None, []
+_LAST_AI_CALL_TS, _AI_CALLS_COUNT, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN = 0.0, 0, 0, False
 
 def _is_gift_request(text: str) -> bool:
-    t = text.lower()
-    return any(kw in t for kw in GIFT_KEYWORDS)
-
+    return any(kw in text.lower() for kw in GIFT_KEYWORDS)
 
 def _get_client():
     global _GENAI_CLIENT
@@ -87,9 +77,8 @@ def _get_client():
             from google import genai
             _GENAI_CLIENT = genai.Client(api_key=GEMINI_API_KEY)
         except Exception as e:
-            print(f"[ИИ-Анализатор] Ошибка инициализации SDK: {e}")
+            print(f"[ИИ-Анализатор] Ошибка SDK: {e}")
     return _GENAI_CLIENT
-
 
 def load_history(filename=HISTORY_FILE):
     if not os.path.exists(filename):
@@ -97,113 +86,88 @@ def load_history(filename=HISTORY_FILE):
     with open(filename, "r", encoding="utf-8") as f:
         return set(line.strip() for line in f if line.strip())
 
-
 def save_history(seen, filename=HISTORY_FILE):
     with open(filename, "w", encoding="utf-8") as f:
         for item in sorted(list(seen))[-3000:]:
             f.write(item + "\n")
+    print(f"[ИИ-Анализатор] Запросов к Gemini за запуск: {_AI_CALLS_COUNT}/{MAX_AI_CALLS_PER_RUN}")
     if _REJECTED_SAMPLES:
-        print("=== Примеры кандидатов, отсеянных ИИ (для контроля) ===")
-        for sample in _REJECTED_SAMPLES[:5]:
-            print(f"  - {sample}")
-
+        print("=== Отсеяно ИИ (примеры) ===")
+        for s in _REJECTED_SAMPLES[:5]:
+            print(f"  - {s}")
 
 def clean_text(raw):
-    text = re.sub(r"<[^>]+>", " ", str(raw))
-    text = text.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("'", "'")
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
-
+    t = re.sub(r"<[^>]+>", " ", str(raw))
+    t = t.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("'", "'")
+    return re.sub(r"\s+", " ", t).strip()
 
 def ask_gemini(text):
-    global _LAST_AI_CALL_TS, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN
+    global _LAST_AI_CALL_TS, _AI_CALLS_COUNT, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN
     if text in _AI_CACHE:
         return _AI_CACHE[text]
-
-    if _AI_DISABLED_FOR_RUN:
+    if _AI_DISABLED_FOR_RUN or _AI_CALLS_COUNT >= MAX_AI_CALLS_PER_RUN:
         return None
-
     client = _get_client()
     if not client:
         return None
-
     elapsed = time.time() - _LAST_AI_CALL_TS
     if elapsed < 4.5:
         time.sleep(4.5 - elapsed)
-
     prompt = (
         "Ты — менеджер по продажам мастерской и фрезерного производства «DEKOR-KRD» в Краснодаре.\n"
-        "У нас два направления:\n"
-        "А) B2B и производство: фрезерный раскрой и пазовка АКП (композита, от 50 руб/м.п.), резка ПВХ, акрила, фанеры и массива, изготовление вывесок, объемных букв, входных групп и 3D-фасадов.\n"
-        "Б) Индивидуальные подарки и статусные сувениры: изготовление оригинальных и именных подарков с 3D-фрезеровкой и гравировкой из благородных и современных материалов — массив дерева, латунь, дюраль, искусственный камень, акрил (настольные композиции, дизайнерские часы, шкатулки, ночники, настольные игры, статусные аксессуары).\n\n"
-        "Проанализируй сообщение. Ищет ли автор прямо сейчас исполнителя или подарок, чтобы ЗАКАЗАТЬ или КУПИТЬ за деньги?\n"
-        "СТРОГО ОТКЛОНЯЙ (is_lead: false): рекламу конкурентов и мастеров, которые сами продают свои товары/услуги, посты со словами 'наша работа', маркетплейсы (WB/Ozon), еду/пряники, бьюти-услуги, афиши и вакансии.\n\n"
-        "ПРАВИЛА СОСТАВЛЕНИЯ ОТВЕТА (поле reply):\n"
-        "- Если клиент ищет ПОДАРОК или ГРАВИРОВКУ: НИКОГДА не упоминай фанеру, лазерную гравировку, фасады и АКП! "
-        "Напиши живое, дружелюбное сообщение от мастерской DEKOR-KRD (Краснодар). Объясни, что мы создаём индивидуальные, нешаблонные подарки с высокоточной 3D-фрезеровкой и гравировкой из самых разных материалов — от ценного массива дерева и акрила до латуни, дюрали и искусственного камня (настольный декор, дизайнерские часы, шкатулки, игры, статусные аксессуары). "
-        "Главная цель — вывести клиента на разговор: мягко уточни то, чего не хватает в его запросе: 1) кому подарок (пол и возраст), 2) на какой повод и 3) в каком примерно формате или образе он его представляет, чтобы исходя из этого мы могли подобрать подходящие материалы и предложить конкретные идеи.\n"
-        "- Если клиент ищет ФРЕЗЕРОВКУ, РАСКРОЙ, ФАСАД или ВЫВЕСКУ: напиши четкий деловой ответ про наш фрезерный цех в Краснодаре (раскрой АКП от 50 ₽/м, резка пластиков и фанеры, 3D-фасады, вывески без выходных) и попроси прислать макет или размеры на расчёт.\n\n"
-        "Ответь СТРОГО в формате JSON без markdown:\n"
-        '{"is_lead": true/false, "category": "краткая категория", "reply": "текст ответа клиенту (3-4 живых предложения)"}\n\n'
-        f"Текст сообщения:\n{text[:1000]}"
+        "Направления: А) B2B раскрой и пазовка АКП (от 50 руб/м.п.), резка ПВХ, акрила, фанеры и массива, вывески, объемные буквы, 3D-фасады. "
+        "Б) Индивидуальные именные подарки с 3D-фрезеровкой и гравировкой из массива дерева, латуни, дюрали, искусственного камня, акрила (часы, шкатулки, ночники, настольные композиции и игры).\n"
+        "Ищет ли автор прямо сейчас исполнителя или подарок, чтобы ЗАКАЗАТЬ или КУПИТЬ за деньги? "
+        "ОТКЛОНЯЙ (is_lead: false): рекламу конкурентов/мастеров, посты 'наша работа', WB/Ozon, еду/пряники, бьюти, афиши, вакансии.\n"
+        "Правила ответа (reply): Если ПОДАРОК/ГРАВИРОВКА — НЕ упоминай фанеру, лазер, фасады и АКП! Напиши дружелюбно от DEKOR-KRD (Краснодар) про индивидуальные подарки из массива дерева, латуни, дюрали, искусственного камня и акрила; мягко уточни: 1) кому подарок (пол/возраст), 2) повод, 3) желаемый формат/образ. "
+        "Если ФРЕЗЕРОВКА/РАСКРОЙ/ФАСАД/ВЫВЕСКА — деловой ответ про цех в Краснодаре (раскрой АКП от 50 ₽/м, резка пластиков и фанеры, 3D-фасады, вывески без выходных) и просьба прислать макет/размеры.\n"
+        "Ответь СТРОГО в JSON без разметки:\n"
+        '{"is_lead": true/false, "category": "категория", "reply": "текст ответа 3-4 предложения"}\n\n'
+        f"Сообщение:\n{text[:1000]}"
     )
-
-    for attempt in range(3):
+    for model_name in ("gemini-2.5-flash-lite", "gemini-2.5-flash"):
         try:
             _LAST_AI_CALL_TS = time.time()
-            response = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=prompt
-            )
-            ans = (response.text or "").strip().replace("```json", "").replace("```", "").strip()
-            parsed = json.loads(ans)
+            _AI_CALLS_COUNT += 1
+            resp = client.models.generate_content(model=model_name, contents=prompt)
+            ans = (resp.text or "").strip().replace("json", "").strip()
+            m = re.search(r"\{.*\}", ans, re.DOTALL)
+            parsed = json.loads(m.group(0) if m else ans)
             _AI_CACHE[text] = parsed
             _AI_FAIL_STREAK = 0
             return parsed
         except Exception as e:
+            err = str(e)
+            print(f"[ИИ-Анализатор] Ошибка ({model_name}): {err[:140]}")
+            if "429" in err or "RESOURCE_EXHAUSTED" in err:
+                _AI_DISABLED_FOR_RUN = True
+                return None
             _AI_FAIL_STREAK += 1
-            print(f"[ИИ-Анализатор] Попытка {attempt + 1}/3 не удалась: {e}")
-            time.sleep(2.0 * (attempt + 1))
-
-    if _AI_FAIL_STREAK >= 5:
+    if _AI_FAIL_STREAK >= 4:
         _AI_DISABLED_FOR_RUN = True
-        print("[ИИ-Анализатор] Временно отключён на текущий запуск из-за серии ошибок API.")
     return None
 
-
-def _passes_local_prefilter(text: str) -> bool:
-    t = text.lower().strip()
-    if len(t) < 12:
-        return False
-    if any(sw in t for sw in QUICK_STOP):
-        return False
-    has_topic = any(th in t for th in TOPIC_HINTS)
-    has_signal = any(sig in t for sig in STRICT_ORDER_SIGNALS) or any(m in t for m in INTENT_MARKERS)
-    return has_topic and has_signal
-
-
 def is_relevant(text: str) -> bool:
-    cleaned = clean_text(text)
-    if not _passes_local_prefilter(cleaned):
+    c = clean_text(text)
+    t = c.lower()
+    if len(t) < 12 or any(sw in t for sw in QUICK_STOP):
         return False
-
-    ai_res = ask_gemini(cleaned)
-    if ai_res is not None:
-        is_lead = bool(ai_res.get("is_lead", False))
-        if not is_lead:
-            _REJECTED_SAMPLES.append(cleaned[:140])
-        return is_lead
-
+    if not (any(th in t for th in TOPIC_HINTS) and (any(s in t for s in STRICT_ORDER_SIGNALS) or any(m in t for m in INTENT_MARKERS))):
+        return False
+    ai = ask_gemini(c)
+    if ai is not None:
+        if not ai.get("is_lead", False):
+            _REJECTED_SAMPLES.append(c[:140])
+            return False
+        return True
     return True
 
-
 def detect_category(text: str) -> str:
-    cleaned = clean_text(text)
-    ai_res = ask_gemini(cleaned)
-    if ai_res and ai_res.get("category"):
-        return str(ai_res["category"]).strip()
-
-    t = cleaned.lower()
+    c = clean_text(text)
+    ai = ask_gemini(c)
+    if ai and ai.get("category"):
+        return str(ai["category"]).strip()
+    t = c.lower()
     if _is_gift_request(t):
         return "Индивидуальный подарок / гравировка"
     if any(w in t for w in ["композит", "акп", "алюкобонд", "фасад", "вентфасад", "нвф", "пазовк"]):
@@ -212,6 +176,15 @@ def detect_category(text: str) -> str:
         return "Наружная реклама и вывески"
     return "ЧПУ-фрезеровка и раскрой"
 
-
 def is_safe_for_auto_reply(text: str) -> bool:
     t = clean_text(text).lower()
+    return len(t) >= 15 and not any(sw in t for sw in QUICK_STOP)
+
+def get_clean_pitch(text: str, category: str = None) -> str:
+    c = clean_text(text)
+    ai = ask_gemini(c)
+    if ai and ai.get("reply"):
+        return str(ai["reply"]).strip()
+    if _is_gift_request(c):
+        return "Здравствуйте! Мы в мастерской DEKOR-KRD (Краснодар) создаём индивидуальные, нешаблонные подарки с высокоточной 3D-фрезеровкой и гравировкой из массива дерева, латуни, дюрали, искусственного камня и акрила. Подскажите, пожалуйста, кому подбираете подарок, на какой повод и в каком примерно формате его видите — подберём материалы и предложим конкретные идеи!"
+    return "Здравствуйте! Это фрезерный цех DEKOR-KRD (Краснодар). Выполняем точный ЧПУ-раскрой и пазовку АКП (от 50 ₽/м.п.), резку пластиков, акрила и фанеры, а также изготовление 3D-фасадов и вывесок. Работаем без выходных — присылайте макет или размеры, оперативно рассчитаем стоимость и сроки!"
