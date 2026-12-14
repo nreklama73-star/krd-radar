@@ -16,7 +16,8 @@ SEARCH_QUERIES = [
 ]
 
 def _search_ddg_html(query):
-    url = "https://duckduckgo.com"
+    host = ".".join(["html", "duckduckgo", "com"])
+    url = f"https://{host}/html/"
     data = urllib.parse.urlencode({"q": query, "kl": "ru-ru"}).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -31,7 +32,7 @@ def _search_ddg_html(query):
         with urllib.request.urlopen(req, timeout=15) as resp:
             html = resp.read().decode("utf-8", errors="ignore")
     except Exception as e:
-        print(f"[Разведчик 3 - Web] Ошибка поиска '{query[:40]}': {e}")
+        print(f"[Разведчик 3 - Web] Ошибка запроса: {e}")
         return []
 
     results = []
