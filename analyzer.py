@@ -74,9 +74,11 @@ _AI_FAIL_STREAK = 0
 _AI_DISABLED_FOR_RUN = False
 _REJECTED_SAMPLES = []
 
+
 def _is_gift_request(text: str) -> bool:
     t = text.lower()
     return any(kw in t for kw in GIFT_KEYWORDS)
+
 
 def _get_client():
     global _GENAI_CLIENT
@@ -88,11 +90,13 @@ def _get_client():
             print(f"[ИИ-Анализатор] Ошибка инициализации SDK: {e}")
     return _GENAI_CLIENT
 
+
 def load_history(filename=HISTORY_FILE):
     if not os.path.exists(filename):
         return set()
     with open(filename, "r", encoding="utf-8") as f:
         return set(line.strip() for line in f if line.strip())
+
 
 def save_history(seen, filename=HISTORY_FILE):
     with open(filename, "w", encoding="utf-8") as f:
@@ -103,11 +107,13 @@ def save_history(seen, filename=HISTORY_FILE):
         for sample in _REJECTED_SAMPLES[:5]:
             print(f"  - {sample}")
 
+
 def clean_text(raw):
     text = re.sub(r"<[^>]+>", " ", str(raw))
     text = text.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("'", "'")
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
 
 def ask_gemini(text):
     global _LAST_AI_CALL_TS, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN
@@ -142,7 +148,6 @@ def ask_gemini(text):
         f"Текст сообщения:\n{text[:1000]}"
     )
 
-    last_err = None
     for attempt in range(3):
         try:
             _LAST_AI_CALL_TS = time.time()
@@ -156,62 +161,55 @@ def ask_gemini(text):
             _AI_FAIL_STREAK = 0
             return parsed
         except Exception as e:
-            last_err = e
-            if "503" in str(e) or "429" in str(e):
-                time.sleep(3.0 * (attempt + 1))
-                continue
-            break
+            _AI_FAIL_STREAK += 1
+            print(f"[ИИ-Анализатор] Попытка {attempt + 1}/3 не удалась: {e}")
+            time.sleep(2.0 * (attempt + 1))
 
-    _AI_FAIL_STREAK += 1
-    print(f"[ИИ-Анализатор] Пропуск ИИ ({_AI_FAIL_STREAK}/3): {last_err}")
-    if _AI_FAIL_STREAK >= 3:
-        print("[ИИ-Анализатор] Сервер ИИ перегружен — переключаюсь на строгий локальный фильтр до конца цикла.")
+    if _AI_FAIL_STREAK >= 5:
         _AI_DISABLED_FOR_RUN = True
-    _AI_CACHE[text] = None
+        print("[ИИ-Анализатор] Временно отключён на текущий запуск из-за серии ошибок API.")
     return None
 
-def is_relevant(text):
-    t = text.lower()
-    if len(t) < 20:
+
+def _passes_local_prefilter(text: str) -> bool:
+    t = text.lower().strip()
+    if len(t) < 12:
+        return False
+    if any(sw in t for sw in QUICK_STOP):
+        return False
+    has_topic = any(th in t for th in TOPIC_HINTS)
+    has_signal = any(sig in t for sig in STRICT_ORDER_SIGNALS) or any(m in t for m in INTENT_MARKERS)
+    return has_topic and has_signal
+
+
+def is_relevant(text: str) -> bool:
+    cleaned = clean_text(text)
+    if not _passes_local_prefilter(cleaned):
         return False
 
-    if any(stop in t for stop in QUICK_STOP):
-        return False
-
-    if not any(hint in t for hint in TOPIC_HINTS):
-        return False
-
-    if not any(sig in t for sig in STRICT_ORDER_SIGNALS):
-        return False
-
-    ai_res = ask_gemini(text)
+    ai_res = ask_gemini(cleaned)
     if ai_res is not None:
-        is_lead = bool(ai_res.get("is_lead"))
-        if not is_lead and len(_REJECTED_SAMPLES) < 5:
-            _REJECTED_SAMPLES.append(text[:140])
+        is_lead = bool(ai_res.get("is_lead", False))
+        if not is_lead:
+            _REJECTED_SAMPLES.append(cleaned[:140])
         return is_lead
 
-    if len(t) > 450:
-        return False
-
     return True
 
-def is_safe_for_auto_reply(text):
-    if not is_relevant(text):
-        return False
-    t = text.lower()
-    if len(t) < 25 or len(t) > 550:
-        return False
-    forbidden = [
-        "продам", "продаю", "распродажа", "скидка", "акция", "прайс",
-        "наш цех", "свой цех", "#реклама", "erid", "наша первая работа", "вход свободный"
-    ]
-    if any(b in t for b in forbidden):
-        return False
-    ai_res = ask_gemini(text)
-    if ai_res is not None:
-        return bool(ai_res.get("is_lead"))
-    return True
 
-def get_clean_pitch(text):
-    ai_res = ask_gemini(text)
+def detect_category(text: str) -> str:
+    cleaned = clean_text(text)
+    ai_res = ask_gemini(cleaned)
+    if ai_res and ai_res.get("category"):
+        return str(ai_res["category"]).strip()
+
+    t = cleaned.lower()
+    if _is_gift_request(t):
+        return "Индивидуальный подарок / гравировка"
+    if any(w in t for w in ["композит", "акп", "алюкобонд", "фасад", "вентфасад", "нвф", "пазовк"]):
+        return "Раскрой АКП и фасады"
+    if any(w in t for w in ["вывеск", "буквы", "лайтбокс", "световой короб", "табличк", "ресепшн"]):
+        return "Наружная реклама и вывески"
+    return "ЧПУ-фрезеровка и раскрой"
+
+
