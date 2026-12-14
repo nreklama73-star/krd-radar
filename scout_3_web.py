@@ -1,77 +1,92 @@
 import re
 import time
+import json
 import urllib.request
 import urllib.parse
+import xml.etree.ElementTree as ET
 from analyzer import clean_text, is_relevant, detect_category
 
-SEARCH_QUERIES = [
-    'site:avito.ru/krasnodar ищу фрезеровка раскрой чпу',
-    'site:avito.ru/krasnodar требуется фрезеровка раскрой вывеска',
-    'site:avito.ru/krasnodar нужен раскрой композит вывеска',
-    'site:avito.ru/krasnodar на заказ вывеска объемные буквы фасадные кассеты',
-    'site:avito.ru/krasnodar подарок на заказ гравировка на заказ',
-    'site:youdo.com краснодар вывеска фрезеровка раскрой фанера',
-    'site:youdo.com краснодар подарок гравировка шкатулка столяр',
-    'site:profi.ru/krasnodar вывеска фрезеровка раскрой столярные'
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ru-RU,ru;q=0.9"
+}
+
+RSS_FEEDS = [
+    ("FL.ru (Все заказы)", "https://fl.ru"),
+    ("Freelance.ru (Заказы)", "https://freelance.ru"),
+    ("Weblancer (Заказы)", "https://weblancer.net"),
 ]
 
-def _search_ddg_html(query):
-    host = ".".join(["html", "duckduckgo", "com"])
-    url = f"https://{host}/html/"
-    data = urllib.parse.urlencode({"q": query, "kl": "ru-ru"}).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Accept-Language": "ru-RU,ru;q=0.9"
-        }
-    )
+YANDEX_BLOGS_QUERIES = [
+    "фрезеровка краснодар",
+    "раскрой композита краснодар",
+    "изготовление вывески краснодар",
+    "объемные буквы краснодар",
+    "подарок на заказ краснодар",
+    "гравировка краснодар"
+]
+
+def _fetch_text(url, timeout=15):
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="ignore")
+
+def _parse_rss(source_name, url, seen, found):
+    checked = 0
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            html = resp.read().decode("utf-8", errors="ignore")
+        xml_data = _fetch_text(url)
+        root = ET.fromstring(xml_data)
+        for item in root.findall(".//item"):
+            title = clean_text(item.findtext("title") or "")
+            link = (item.findtext("link") or "").strip()
+            desc = clean_text(item.findtext("description") or "")
+            if not link or link in seen:
+                continue
+            checked += 1
+            full_text = f"[{source_name}] {title}. {desc}"
+            if is_relevant(full_text):
+                seen.add(link)
+                cat = detect_category(full_text)
+                found.append((f"{cat}\n📍 Источник: {source_name}", link, f"{title}\n{desc}"[:500]))
     except Exception as e:
-        print(f"[Разведчик 3 - Web] Ошибка запроса: {e}")
-        return []
+        print(f"[Разведчик 3 - RSS] {source_name} ошибка: {e}")
+    return checked
 
-    results = []
-    links = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL | re.IGNORECASE)
-    snippets = re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html, re.DOTALL | re.IGNORECASE)
-
-    for idx, (href, raw_title) in enumerate(links):
-        if "uddg=" in href:
-            parsed = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
-            href = parsed.get("uddg", [href])[0]
-        title = clean_text(raw_title)
-        snippet = clean_text(snippets[idx]) if idx < len(snippets) else ""
-        results.append((href, title, snippet))
-
-    return results
+def _search_yandex_rss(query, seen, found):
+    checked = 0
+    q_enc = urllib.parse.quote(query)
+    url = f"https://yandex.ru{q_enc}"
+    try:
+        xml_data = _fetch_text(url)
+        root = ET.fromstring(xml_data)
+        for item in root.findall(".//item"):
+            title = clean_text(item.findtext("title") or "")
+            link = (item.findtext("link") or "").strip()
+            desc = clean_text(item.findtext("description") or "")
+            if not link or link in seen:
+                continue
+            checked += 1
+            full_text = f"[Пульс Сети / Посты] {title}. {desc}"
+            if is_relevant(full_text):
+                seen.add(link)
+                cat = detect_category(full_text)
+                found.append((f"{cat}\n📍 Источник: Поиск по постам (Краснодар)", link, f"{title}\n{desc}"[:500]))
+    except Exception as e:
+        print(f"[Разведчик 3 - Посты] Ошибка '{query}': {e}")
+    return checked
 
 def run_web_scout(seen):
     found = []
     total_checked = 0
 
-    for q in SEARCH_QUERIES:
-        items = _search_ddg_html(q)
-        for link, title, snippet in items:
-            if not link or not link.startswith("http"):
-                continue
-            clean_link = link.split("?")[0]
-            if clean_link in seen:
-                continue
+    for name, url in RSS_FEEDS:
+        total_checked += _parse_rss(name, url, seen, found)
+        time.sleep(1.0)
 
-            total_checked += 1
-            source_name = "Авито (Краснодар)" if "avito.ru" in clean_link else ("YouDo (Краснодар)" if "youdo.com" in clean_link else "Профи.ру (Краснодар)")
-            full_text = f"[{source_name}] {title}. {snippet}"
+    for q in YANDEX_BLOGS_QUERIES:
+        total_checked += _search_yandex_rss(q, seen, found)
+        time.sleep(1.2)
 
-            if is_relevant(full_text):
-                seen.add(clean_link)
-                cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: {source_name}", clean_link, f"{title}\n{snippet}"[:500]))
-
-        time.sleep(2.5)
-
-    print(f"[Разведчик 3 - Web/Авито] Проверено объявлений: {total_checked} | Найдено: {len(found)}")
+    print(f"[Разведчик 3 - Web/RSS] Проверено записей: {total_checked} | Найдено: {len(found)}")
     return found
