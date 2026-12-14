@@ -12,7 +12,7 @@ REPLIED_USERS_FILE = "replied_users.txt"
 ALLOWED_CHANNEL_KEYWORDS = [
     "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн",
     "заказ", "подряд", "мебел", "краснодар", "кубан", "юг", "сочи", "новоросс", "анапа",
-    "бизнес", "барахолк", "объявлен", "подарк", "сувенир", "гравировк", "вывеск", "наружк"
+    "бизнес", "барахолк", "объявлен", "подарк", "сувенир", "гравировк", "вывеск", "наружк", "коммерц"
 ]
 
 GLOBAL_TG_QUERIES = [
@@ -65,6 +65,7 @@ def run_tg_scout(seen):
     from telethon.sessions import StringSession
     from telethon.tl.types import User
     from telethon.tl.functions.contacts import SearchRequest
+    from telethon.tl.functions.channels import GetFullChannelRequest
 
     def process_message(client, msg, source_title, entity, username=None, me_id=None):
         nonlocal auto_sent_count, total_msgs_scanned
@@ -138,24 +139,51 @@ def run_tg_scout(seen):
                     continue
                 username = getattr(entity, "username", None)
 
-                if dialog.is_group or (dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS)):
-                    if entity.id in checked_ids:
-                        continue
-                    checked_ids.add(entity.id)
-                    checked_count += 1
+                if dialog.is_group:
+                    if entity.id not in checked_ids:
+                        checked_ids.add(entity.id)
+                        checked_count += 1
+                        try:
+                            for msg in client.iter_messages(entity, limit=250):
+                                if msg.date and msg.date < min_dt:
+                                    break
+                                process_message(client, msg, title, entity, username, me_id)
+                        except Exception:
+                            pass
+
+                elif dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS):
+                    if entity.id not in checked_ids:
+                        checked_ids.add(entity.id)
+                        checked_count += 1
+                        try:
+                            for msg in client.iter_messages(entity, limit=120):
+                                if msg.date and msg.date < min_dt:
+                                    break
+                                process_message(client, msg, title, entity, username, me_id)
+                        except Exception:
+                            pass
+                    # Проверяем привязанный чат комментариев канала
                     try:
-                        for msg in client.iter_messages(entity, limit=250):
-                            if msg.date and msg.date < min_dt:
-                                break
-                            process_message(client, msg, title, entity, username, me_id)
+                        full = client(GetFullChannelRequest(channel=entity))
+                        linked_id = getattr(full.full_chat, "linked_chat_id", None)
+                        if linked_id and linked_id not in checked_ids:
+                            checked_ids.add(linked_id)
+                            checked_count += 1
+                            disc_entity = client.get_entity(linked_id)
+                            disc_user = getattr(disc_entity, "username", None)
+                            for msg in client.iter_messages(disc_entity, limit=200):
+                                if msg.date and msg.date < min_dt:
+                                    break
+                                process_message(client, msg, f"Комментарии: {title}", disc_entity, disc_user, me_id)
                     except Exception:
-                        continue
+                        pass
 
             discovery_terms = [
                 "рекламщики юга", "наружная реклама краснодар", "наружная реклама чат",
-                "печать краснодар", "рекламное производство", "чпу фрезеровка чат",
-                "мебельщики краснодар", "мебельщики юфо", "дизайнеры краснодар",
-                "фасадчики краснодар", "строители краснодар", "ремонт краснодар чат",
+                "печать краснодар", "полиграфия краснодар", "рекламное производство",
+                "чпу фрезеровка чат", "мебельщики краснодар", "мебельщики юфо",
+                "дизайнеры краснодар", "фасадчики краснодар", "строители краснодар",
+                "ремонт краснодар чат", "отделка краснодар", "коммерческая недвижимость краснодар",
                 "бизнес краснодар чат", "предприниматели краснодар", "подарки краснодар"
             ]
             for d_term in discovery_terms:
@@ -193,13 +221,3 @@ def run_tg_scout(seen):
                         chat_user = getattr(chat, "username", None)
                         process_message(client, msg, f"Поиск TG ({chat_title})", chat, chat_user, me_id)
                     time.sleep(1.2)
-                except Exception as e:
-                    print(f"[Разведчик 1 - TG Global] Ошибка по '{query}': {e}")
-                    continue
-
-    except Exception as e:
-        print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
-
-    save_history(replied_users, REPLIED_USERS_FILE)
-    print(f"[Разведчик 1 - TG] Площадок: {checked_count} | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
-    return found
