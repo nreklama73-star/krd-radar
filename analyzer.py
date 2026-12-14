@@ -213,3 +213,5 @@ def detect_category(text: str) -> str:
     return "ЧПУ-фрезеровка и раскрой"
 
 
+def is_safe_for_auto_reply(text: str) -> bool:
+    t = clean_text(text).lower()
