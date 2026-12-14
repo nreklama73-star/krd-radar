@@ -25,6 +25,7 @@ GLOBAL_TG_QUERIES = [
     "раскрой краснодар",
     "раскрой композита",
     "фрезеровка акп",
+    "пазовка акп",
     "фасадные кассеты",
     "вывеска краснодар",
     "кто делает вывески",
@@ -151,13 +152,15 @@ def run_tg_scout(seen):
                         continue
 
             discovery_terms = [
-                "наружная реклама чат", "рекламщики краснодар", "рекламное производство",
-                "чпу фрезеровка чат", "мебельщики краснодар", "дизайнеры краснодар",
-                "фасадчики краснодар", "строители краснодар чат", "подарки краснодар"
+                "рекламщики юга", "наружная реклама краснодар", "наружная реклама чат",
+                "печать краснодар", "рекламное производство", "чпу фрезеровка чат",
+                "мебельщики краснодар", "мебельщики юфо", "дизайнеры краснодар",
+                "фасадчики краснодар", "строители краснодар", "ремонт краснодар чат",
+                "бизнес краснодар чат", "предприниматели краснодар", "подарки краснодар"
             ]
             for d_term in discovery_terms:
                 try:
-                    res = client(SearchRequest(q=d_term, limit=15))
+                    res = client(SearchRequest(q=d_term, limit=20))
                     for chat in getattr(res, "chats", []):
                         if chat.id in checked_ids:
                             continue
@@ -168,7 +171,7 @@ def run_tg_scout(seen):
                         chat_title = getattr(chat, "title", d_term)
                         chat_user = getattr(chat, "username", None)
                         try:
-                            for msg in client.iter_messages(chat, limit=120):
+                            for msg in client.iter_messages(chat, limit=150):
                                 if msg.date and msg.date < min_dt:
                                     break
                                 process_message(client, msg, f"Открытый чат: {chat_title}", chat, chat_user, me_id)
@@ -180,7 +183,7 @@ def run_tg_scout(seen):
 
             for query in GLOBAL_TG_QUERIES:
                 try:
-                    for msg in client.iter_messages(None, search=query, limit=50):
+                    for msg in client.iter_messages(None, search=query, limit=60):
                         if msg.date and msg.date < min_dt:
                             continue
                         chat = msg.chat
