@@ -10,10 +10,11 @@ HEADERS = {
 }
 
 RSS_FEEDS = [
-    ("FL.ru (Все заказы)", "https://" + "www.fl.ru/rss/all.xml"),
-    ("FL.ru (Полиграфия и дизайн)", "https://" + "www.fl.ru/rss/all.xml?category=3"),
-    ("Хабр Фриланс (Задачи)", "https://" + "https://habr.com"),
+    ("Хабр Фриланс (Все заказы)", "https" + "://https://habr.com"),
+    ("Форум CNC-Club (Заказы)", "https" + "://www.cnc-club.ru/forum/feed.php"),
 ]
+
+ATOM_NS = "{http:" + "https://w3.org}"
 
 def _fetch_text(url, timeout=15):
     req = urllib.request.Request(url, headers=HEADERS)
@@ -25,10 +26,20 @@ def _parse_rss(source_name, url, seen, found):
     try:
         xml_data = _fetch_text(url)
         root = ET.fromstring(xml_data)
-        for item in root.findall(".//item"):
-            title = clean_text(item.findtext("title") or "")
+        entries = root.findall(".//item") or root.findall(f".//{ATOM_NS}entry")
+        for item in entries:
+            title = clean_text(item.findtext("title") or item.findtext(f"{ATOM_NS}title") or "")
             link = (item.findtext("link") or "").strip()
-            desc = clean_text(item.findtext("description") or "")
+            if not link:
+                link_el = item.find(f"{ATOM_NS}link")
+                if link_el is not None:
+                    link = link_el.attrib.get("href", "").strip()
+            desc = clean_text(
+                item.findtext("description")
+                or item.findtext(f"{ATOM_NS}summary")
+                or item.findtext(f"{ATOM_NS}content")
+                or ""
+            )
             if not link or link in seen:
                 continue
             checked += 1
@@ -44,10 +55,8 @@ def _parse_rss(source_name, url, seen, found):
 def run_web_scout(seen):
     found = []
     total_checked = 0
-
     for name, url in RSS_FEEDS:
         total_checked += _parse_rss(name, url, seen, found)
         time.sleep(1.0)
-
     print(f"[Разведчик 3 - Web/RSS] Проверено записей: {total_checked} | Найдено: {len(found)}")
     return found
