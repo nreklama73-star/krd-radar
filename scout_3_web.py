@@ -5,24 +5,24 @@ import urllib.parse
 from analyzer import clean_text, is_relevant, detect_category
 
 SEARCH_QUERIES = [
-    'site:avito.ru/krasnodar "ищу" фрезеровка OR раскрой OR чпу',
-    'site:avito.ru/krasnodar "требуется" фрезеровка OR раскрой OR вывеска',
-    'site:avito.ru/krasnodar "нужен" раскрой OR композит OR вывеска',
-    'site:avito.ru/krasnodar "на заказ" вывеска OR буквы OR фасадные кассеты',
-    'site:avito.ru/krasnodar "подарок на заказ" OR "гравировка на заказ"',
-    'site:youdo.com "краснодар" вывеска OR фрезеровка OR раскрой OR фанера',
-    'site:youdo.com "краснодар" подарок OR гравировка OR шкатулка OR столяр',
-    'site:profi.ru/krasnodar вывеска OR фрезеровка OR раскрой OR столярные'
+    'site:avito.ru/krasnodar ищу фрезеровка раскрой чпу',
+    'site:avito.ru/krasnodar требуется фрезеровка раскрой вывеска',
+    'site:avito.ru/krasnodar нужен раскрой композит вывеска',
+    'site:avito.ru/krasnodar на заказ вывеска объемные буквы фасадные кассеты',
+    'site:avito.ru/krasnodar подарок на заказ гравировка на заказ',
+    'site:youdo.com краснодар вывеска фрезеровка раскрой фанера',
+    'site:youdo.com краснодар подарок гравировка шкатулка столяр',
+    'site:profi.ru/krasnodar вывеска фрезеровка раскрой столярные'
 ]
 
-def _search_ddg_lite(query):
+def _search_ddg_html(query):
     url = "https://duckduckgo.com"
     data = urllib.parse.urlencode({"q": query, "kl": "ru-ru"}).encode("utf-8")
     req = urllib.request.Request(
         url,
         data=data,
         headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept-Language": "ru-RU,ru;q=0.9"
         }
@@ -35,8 +35,8 @@ def _search_ddg_lite(query):
         return []
 
     results = []
-    links = re.findall(r'<a[^>]+class="result-link"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL | re.IGNORECASE)
-    snippets = re.findall(r'<td[^>]+class="result-snippet"[^>]*>(.*?)</td>', html, re.DOTALL | re.IGNORECASE)
+    links = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL | re.IGNORECASE)
+    snippets = re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html, re.DOTALL | re.IGNORECASE)
 
     for idx, (href, raw_title) in enumerate(links):
         if "uddg=" in href:
@@ -53,7 +53,7 @@ def run_web_scout(seen):
     total_checked = 0
 
     for q in SEARCH_QUERIES:
-        items = _search_ddg_lite(q)
+        items = _search_ddg_html(q)
         for link, title, snippet in items:
             if not link or not link.startswith("http"):
                 continue
