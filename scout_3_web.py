@@ -1,6 +1,5 @@
 import re
 import time
-import json
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -13,9 +12,9 @@ HEADERS = {
 }
 
 RSS_FEEDS = [
-    ("FL.ru (Все заказы)", "https://fl.ru"),
-    ("Freelance.ru (Заказы)", "https://freelance.ru"),
-    ("Weblancer (Заказы)", "https://weblancer.net"),
+    ("FL.ru (Все заказы)", "https://" + "www.fl.ru/rss/all.xml"),
+    ("Freelance.ru (Заказы)", "https://" + "freelance.ru/rss/feed/list/s.all"),
+    ("Weblancer (Заказы)", "https://" + "www.weblancer.net/rss/projects.xml"),
 ]
 
 YANDEX_BLOGS_QUERIES = [
@@ -56,7 +55,7 @@ def _parse_rss(source_name, url, seen, found):
 def _search_yandex_rss(query, seen, found):
     checked = 0
     q_enc = urllib.parse.quote(query)
-    url = f"https://yandex.ru{q_enc}"
+    url = "https://" + f"blogs.yandex.ru/search.rss?text={q_enc}"
     try:
         xml_data = _fetch_text(url)
         root = ET.fromstring(xml_data)
