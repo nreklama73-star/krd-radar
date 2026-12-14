@@ -4,7 +4,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from analyzer import clean_text, is_relevant, detect_category, is_safe_for_auto_reply, get_clean_pitch, load_history, save_history
 
-MAX_AGE_HOURS = 120
+MAX_AGE_HOURS = 168
 AUTO_SEND_ENABLED = True
 MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
@@ -12,27 +12,33 @@ REPLIED_USERS_FILE = "replied_users.txt"
 ALLOWED_CHANNEL_KEYWORDS = [
     "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн",
     "заказ", "подряд", "мебел", "краснодар", "кубан", "юг", "сочи", "новоросс", "анапа",
-    "бизнес", "барахолк", "объявлен", "подарк", "сувенир", "гравировк"
+    "бизнес", "барахолк", "объявлен", "подарк", "сувенир", "гравировк", "вывеск", "наружк"
 ]
 
 GLOBAL_TG_QUERIES = [
+    "кто режет пвх",
+    "кто режет акрил",
+    "кто режет фанеру",
+    "кто режет композит",
+    "кто режет акп",
     "фрезеровка краснодар",
     "раскрой краснодар",
-    "композит краснодар",
+    "раскрой композита",
     "фрезеровка акп",
     "фасадные кассеты",
     "вывеска краснодар",
+    "кто делает вывески",
     "объемные буквы краснодар",
     "раскрой фанеры краснодар",
     "резка акрила краснодар",
     "оргстекло краснодар",
     "вентфасад краснодар",
     "чпу краснодар",
-    "ищу фрезеровку",
-    "нужен подарок краснодар",
-    "хочу купить подарок краснодар",
+    "подарок руководителю краснодар",
+    "подарок шефу краснодар",
+    "что подарить руководителю",
     "оригинальный подарок краснодар",
-    "подарок на новый год краснодар",
+    "именной подарок краснодар",
     "гравировка краснодар"
 ]
 
@@ -65,10 +71,8 @@ def run_tg_scout(seen):
             return
         if msg.date < min_dt:
             return
-
         if isinstance(entity, User) or getattr(entity, "bot", False):
             return
-
         sender = getattr(msg, "sender", None)
         if sender and getattr(sender, "bot", False):
             return
@@ -76,7 +80,6 @@ def run_tg_scout(seen):
             return
 
         total_msgs_scanned += 1
-
         if username:
             link = f"https://{tg_host}/{username}/{msg.id}"
         else:
@@ -148,9 +151,9 @@ def run_tg_scout(seen):
                         continue
 
             discovery_terms = [
-                "реклама краснодар", "стройка краснодар", "чпу заказы",
-                "мебельщики краснодар", "дизайнеры краснодар", "фасады краснодар",
-                "подарки краснодар", "барахолка краснодар"
+                "наружная реклама чат", "рекламщики краснодар", "рекламное производство",
+                "чпу фрезеровка чат", "мебельщики краснодар", "дизайнеры краснодар",
+                "фасадчики краснодар", "строители краснодар чат", "подарки краснодар"
             ]
             for d_term in discovery_terms:
                 try:
@@ -165,7 +168,7 @@ def run_tg_scout(seen):
                         chat_title = getattr(chat, "title", d_term)
                         chat_user = getattr(chat, "username", None)
                         try:
-                            for msg in client.iter_messages(chat, limit=100):
+                            for msg in client.iter_messages(chat, limit=120):
                                 if msg.date and msg.date < min_dt:
                                     break
                                 process_message(client, msg, f"Открытый чат: {chat_title}", chat, chat_user, me_id)
@@ -193,7 +196,6 @@ def run_tg_scout(seen):
 
     except Exception as e:
         print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
-        print("[Разведчик 1 - TG] Подсказка: перевыпустите строку TG_SESSION и обновите секрет в GitHub Actions.")
 
     save_history(replied_users, REPLIED_USERS_FILE)
     print(f"[Разведчик 1 - TG] Площадок: {checked_count} | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
