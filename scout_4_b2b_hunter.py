@@ -5,6 +5,7 @@ import random
 import urllib.parse
 
 HORECA_QUERIES = [
+    # Краснодар
     "скоро открытие кофейня краснодар",
     "открытие ресторана краснодар",
     "новая кофейня краснодар",
@@ -16,8 +17,31 @@ HORECA_QUERIES = [
     "кофейня краснодар",
     "кондитерская краснодар",
     "шашлычная краснодар",
+    "мангал краснодар",
+    "банкетный зал краснодар",
+    "кейтеринг краснодар",
     "пивной бар краснодар",
-    "кальянная краснодар"
+    "кальянная краснодар",
+    # Черноморское побережье (Сочи, Адлер, Красная Поляна, Геленджик, Анапа, Новороссийск, Туапсе)
+    "ресторан сочи",
+    "гриль бар сочи",
+    "шашлычная сочи",
+    "банкетный зал сочи",
+    "кейтеринг сочи",
+    "ресторан адлер",
+    "ресторан красная поляна",
+    "гастробар красная поляна",
+    "ресторан геленджик",
+    "шашлычная геленджик",
+    "банкетный зал геленджик",
+    "ресторан анапа",
+    "гриль бар анапа",
+    "ресторан новороссийск",
+    "шашлычная новороссийск",
+    "банкетный зал новороссийск",
+    "ресторан туапсе",
+    "кавказская кухня сочи",
+    "кавказская кухня краснодар"
 ]
 
 CLASSIC_B2B_QUERIES = [
@@ -26,7 +50,10 @@ CLASSIC_B2B_QUERIES = [
     "ремонт квартир под ключ краснодар",
     "салон красоты краснодар",
     "стоматология краснодар",
-    "детейлинг краснодар"
+    "детейлинг краснодар",
+    "дизайн интерьера сочи",
+    "отель сочи",
+    "гостиница геленджик"
 ]
 
 COMPETITOR_STOP = [
@@ -71,10 +98,18 @@ def _extract_contacts(text):
     }
 
 def _clean_brand_name(title):
-    cleaned = re.sub(r"\b(краснодар|крд|krd|23|официальный канал|чат|группа)\b", "", title, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"\b(краснодар|крд|krd|23|сочи|адлер|красная поляна|геленджик|анапа|новороссийск|туапсе|официальный канал|чат|группа)\b",
+        "",
+        title,
+        flags=re.IGNORECASE
+    )
     cleaned = re.sub(r"[|•—\-]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" \"'«»")
     return cleaned if len(cleaned) >= 3 else title.strip()
+
+def _normalize_brand_key(brand):
+    return re.sub(r"[^a-zа-яё0-9]", "", brand.lower())
 
 def _build_horeca_pitch(title, query):
     brand = _clean_brand_name(title)
@@ -82,17 +117,16 @@ def _build_horeca_pitch(title, query):
     if any(w in q_low for w in ["кофейн", "пекарн", "кондитер"]):
         return (
             f"Здравствуйте! Пишу для управляющего или владельца «{brand}». "
-            f"Мы — производственный ЧПУ-цех DEKOR-KRD в Краснодаре: изготавливаем сервировочные подносы для кофе и завтраков "
-            f"из 100% массива натурального дерева (дуб, ясень, бук) с покрытием только чистым натуральным маслом без лаков и химии, "
+            f"Мы — производственный ЧПУ-цех DEKOR-KRD (Краснодар, доставка по всему краю и побережью): изготавливаем сервировочные подносы для кофе и завтраков "
+            f"из 100% массива натурального дерева (дуб, ясень, бук) с покрытием только чистым натуральным льняным маслом без лаков и химии, "
             f"а также с глубокой гравировкой логотипа «{brand}» на каждом изделии.\n\n"
             f"Готовы сделать 1 пробный образец с вашим логотипом перед запуском партии. Посмотреть фото образцов и расчёт цен: https://dekor-23.ru/horeca.html"
         )
     return (
         f"Здравствуйте! Предложение для управляющего и шеф-повара «{brand}». "
-        f"Мы — местное ЧПУ-производство DEKOR-KRD в Краснодаре: изготавливаем посуду для эффектной подачи блюд "
-        f"из 100% массива натурального дерева (дуб, ясень, бук) с покрытием только чистым натуральным маслом без химии — "
-        f"доски для стейков с сокоотводом, мангал-подносы для шашлыка на шампурах и сервировочные подносы с гравировкой логотипа «{brand}», "
-        f"а также поворотные системы сервировки из искусственного камня.\n\n"
+        f"Мы — производственный ЧПУ-цех DEKOR-KRD (Краснодар, быстрая отправка по всему краю и побережью): изготавливаем посуду для эффектной подачи блюд "
+        f"из 100% массива натурального ясеня и дуба с покрытием только чистым натуральным льняным маслом без химии — "
+        f"разборные блюда на высокой подставке для шашлыка и закусок, доски для стейков с сокоотводом и сервировочные подносы с гравировкой логотипа «{brand}».\n\n"
         f"Сделаем 1 пробный образец с вашим логотипом. Фото образцов и расчёт партии: https://dekor-23.ru/horeca.html"
     )
 
@@ -101,8 +135,8 @@ def _build_classic_pitch(title, query):
     q_low = query.lower()
     if any(w in q_low for w in ["дизайн", "ремонт"]):
         return (
-            f"Здравствуйте! Видел ваши проекты по интерьерам в Краснодаре. Мы — производственный ЧПУ-цех DEKOR-KRD "
-            f"(рабочее поле 2000×4000 мм, работаем без выходных): изготавливаем по чертежам дизайнеров 3D-панели из МДФ и массива, "
+            f"Здравствуйте! Видел ваши проекты по интерьерам. Мы — производственный ЧПУ-цех DEKOR-KRD "
+            f"(Краснодар, рабочее поле 2000×4000 мм, работаем без выходных): изготавливаем по чертежам дизайнеров 3D-панели из МДФ и массива, "
             f"декоративные перегородки, столешницы из искусственного камня и сложный декор из акрила и латуни. "
             f"Будем рады стать вашим производственным подрядчиком: https://dekor-23.ru"
         )
@@ -113,7 +147,7 @@ def _build_classic_pitch(title, query):
     )
 
 def run_b2b_hunter(seen):
-    print("=== Запуск B2B-Охотника (HoReCa + Конечные заказчики DEKOR-KRD) ===")
+    print("=== Запуск B2B-Охотника (HoReCa Краснодар + Побережье DEKOR-KRD) ===")
     leads = []
     api_id = os.environ.get("TG_API_ID") or ""
     api_hash = os.environ.get("TG_API_HASH") or ""
@@ -129,7 +163,7 @@ def run_b2b_hunter(seen):
         from telethon.tl.functions.contacts import SearchRequest
         from telethon.tl.functions.channels import GetFullChannelRequest
 
-        selected_horeca = random.sample(HORECA_QUERIES, k=3)
+        selected_horeca = random.sample(HORECA_QUERIES, k=5)
         selected_classic = random.sample(CLASSIC_B2B_QUERIES, k=1)
         queries = selected_horeca + selected_classic
 
@@ -145,6 +179,7 @@ def run_b2b_hunter(seen):
                 for ch in chats:
                     if len(leads) >= MAX_LEADS_PER_RUN:
                         break
+
                     ch_key = f"tg_b2b_{ch.id}"
                     if ch_key in seen:
                         continue
@@ -154,6 +189,12 @@ def run_b2b_hunter(seen):
                     t_low = title.lower()
 
                     if not title or any(stop in t_low for stop in COMPETITOR_STOP):
+                        continue
+
+                    brand = _clean_brand_name(title)
+                    brand_key = f"b2b_brand_{_normalize_brand_key(brand)}"
+                    if len(_normalize_brand_key(brand)) >= 4 and brand_key in seen:
+                        seen.add(ch_key)
                         continue
 
                     try:
@@ -170,7 +211,19 @@ def run_b2b_hunter(seen):
                     if not contacts["phones"]:
                         continue
 
+                    # Жёсткая защита от дублей по каждому найденному номеру телефона
+                    phone_keys = [f"b2b_phone_{p}" for p in contacts["phones"]]
+                    if any(pk in seen for pk in phone_keys):
+                        seen.add(ch_key)
+                        continue
+
+                    # Сохраняем в базу seen и канал, и бренд, и все номера телефонов
                     seen.add(ch_key)
+                    if len(_normalize_brand_key(brand)) >= 4:
+                        seen.add(brand_key)
+                    for pk in phone_keys:
+                        seen.add(pk)
+
                     if is_horeca:
                         niche = f"🍽 HoReCa / Посуда с логотипом ({q})"
                         pitch = _build_horeca_pitch(title, q)
@@ -187,8 +240,3 @@ def run_b2b_hunter(seen):
                     })
                     time.sleep(1.5)
                 time.sleep(1.5)
-    except Exception as e:
-        print(f"[B2B-Охотник] Ошибка поиска: {e}")
-
-    print(f"[B2B-Охотник] Найдено заведений и заказчиков с открытыми контактами: {len(leads)}")
-    return leads
