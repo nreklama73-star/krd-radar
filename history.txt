@@ -101,6 +101,7 @@ https://t.me/Kras_baraxolka/308785
 https://t.me/LianaLi1707/14895
 https://t.me/architektorchat
 https://t.me/boroholka93/761992
+https://t.me/c/1682686555/5243
 https://t.me/c/1682686555/5245
 https://t.me/c/2008800143/14892
 https://t.me/c/2223950545/15398
@@ -224,6 +225,7 @@ https://t.me/vsem_podryad/68708
 https://t.me/vsem_podryad/68713
 https://t.me/vsem_podryad/68714
 https://t.me/vsem_podryad/68719
+https://t.me/vsem_podryad/68777
 https://t.me/ya_je_chpushnik/5290
 https://t.me/ya_je_chpushnik/5293
 https://t.me/ya_je_chpushnik/5296
@@ -527,3 +529,8 @@ tg_b2b_2391400589
 tg_b2b_2530285392
 tg_b2b_2546459175
 tg_b2b_3514504286
+tg_client_1256867530
+tg_client_1610241920
+tg_client_1683659625
+tg_client_1750052806
+tg_client_2160866037
