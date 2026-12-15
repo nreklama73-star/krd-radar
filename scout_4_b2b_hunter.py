@@ -2,7 +2,6 @@ import os
 import re
 import time
 import random
-import urllib.parse
 
 HORECA_QUERIES = [
     # Краснодар
@@ -22,7 +21,7 @@ HORECA_QUERIES = [
     "кейтеринг краснодар",
     "пивной бар краснодар",
     "кальянная краснодар",
-    # Черноморское побережье (Сочи, Адлер, Красная Поляна, Геленджик, Анапа, Новороссийск, Туапсе)
+    # Черноморское побережье
     "ресторан сочи",
     "гриль бар сочи",
     "шашлычная сочи",
@@ -67,6 +66,7 @@ COMPETITOR_STOP = [
 
 MAX_LEADS_PER_RUN = 5
 
+
 def _extract_contacts(text):
     phones_raw = re.findall(r"(?:\+7|8)[\s\-\(]*\d{3}[\s\-\)]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}", text)
     phones = []
@@ -97,6 +97,7 @@ def _extract_contacts(text):
         "emails": []
     }
 
+
 def _clean_brand_name(title):
     cleaned = re.sub(
         r"\b(краснодар|крд|krd|23|сочи|адлер|красная поляна|геленджик|анапа|новороссийск|туапсе|официальный канал|чат|группа)\b",
@@ -108,27 +109,31 @@ def _clean_brand_name(title):
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" \"'«»")
     return cleaned if len(cleaned) >= 3 else title.strip()
 
+
 def _normalize_brand_key(brand):
     return re.sub(r"[^a-zа-яё0-9]", "", brand.lower())
+
 
 def _build_horeca_pitch(title, query):
     brand = _clean_brand_name(title)
     q_low = query.lower()
     if any(w in q_low for w in ["кофейн", "пекарн", "кондитер"]):
         return (
-            f"Здравствуйте! Пишу для управляющего или владельца «{brand}». "
+            f"Здравствуйте! Предложение для управляющего или владельца «{brand}». "
             f"Мы — производственный ЧПУ-цех DEKOR-KRD (Краснодар, доставка по всему краю и побережью): изготавливаем сервировочные подносы для кофе и завтраков "
-            f"из 100% массива натурального дерева (дуб, ясень, бук) с покрытием только чистым натуральным льняным маслом без лаков и химии, "
-            f"а также с глубокой гравировкой логотипа «{brand}» на каждом изделии.\n\n"
-            f"Готовы сделать 1 пробный образец с вашим логотипом перед запуском партии. Посмотреть фото образцов и расчёт цен: https://dekor-23.ru/horeca.html"
+            f"из цельной неклееной термообработанной доски (термобук, термоясень, термодуб) с пропиткой чистым натуральным льняным маслом без химии.\n\n"
+            f"Для первых 10 заведений действует спеццена (от 2 150 ₽/шт. при партии от 10 шт.) + бесплатное нанесение логотипа «{brand}» и брендированная упаковка, "
+            f"а также 1 пробный образец перед запуском тиража. Фото образцов и расчёт: https://dekor-23.ru"
         )
     return (
         f"Здравствуйте! Предложение для управляющего и шеф-повара «{brand}». "
         f"Мы — производственный ЧПУ-цех DEKOR-KRD (Краснодар, быстрая отправка по всему краю и побережью): изготавливаем посуду для эффектной подачи блюд "
-        f"из 100% массива натурального ясеня и дуба с покрытием только чистым натуральным льняным маслом без химии — "
-        f"разборные блюда на высокой подставке для шашлыка и закусок, доски для стейков с сокоотводом и сервировочные подносы с гравировкой логотипа «{brand}».\n\n"
-        f"Сделаем 1 пробный образец с вашим логотипом. Фото образцов и расчёт партии: https://dekor-23.ru/horeca.html"
+        f"из цельной неклееной термообработанной доски (термобук, термоясень, термодуб) с пропиткой чистым натуральным льняным маслом — "
+        f"разборные блюда на высокой подставке для шашлыка и закусок, доски для стейков с сокоотводом и сервировочные подносы.\n\n"
+        f"Для первых 10 заведений действует спеццена (от 2 150 ₽/шт. при партии от 10 шт.) + бесплатное нанесение логотипа «{brand}», брендированная упаковка "
+        f"и 1 пробный образец перед запуском тиража. Фото образцов и условия: https://dekor-23.ru"
     )
+
 
 def _build_classic_pitch(title, query):
     brand = _clean_brand_name(title)
@@ -137,7 +142,7 @@ def _build_classic_pitch(title, query):
         return (
             f"Здравствуйте! Видел ваши проекты по интерьерам. Мы — производственный ЧПУ-цех DEKOR-KRD "
             f"(Краснодар, рабочее поле 2000×4000 мм, работаем без выходных): изготавливаем по чертежам дизайнеров 3D-панели из МДФ и массива, "
-            f"декоративные перегородки, столешницы из искусственного камня и сложный декор из акрила и латуни. "
+            f"декоративные перегородки, часы и столешницы из искусственного камня и сложный декор из акрила и латуни. "
             f"Будем рады стать вашим производственным подрядчиком: https://dekor-23.ru"
         )
     return (
@@ -145,6 +150,7 @@ def _build_classic_pitch(title, query):
         f"изготавливаем яркие фасадные вывески, объёмные буквы, интерьерные логотипы в зону ресепшн и таблички "
         f"на собственном ЧПУ-оборудовании без посредников и без выходных. Примеры работ и расчёт цены: https://dekor-23.ru"
     )
+
 
 def run_b2b_hunter(seen):
     print("=== Запуск B2B-Охотника (HoReCa Краснодар + Побережье DEKOR-KRD) ===")
@@ -192,8 +198,9 @@ def run_b2b_hunter(seen):
                         continue
 
                     brand = _clean_brand_name(title)
-                    brand_key = f"b2b_brand_{_normalize_brand_key(brand)}"
-                    if len(_normalize_brand_key(brand)) >= 4 and brand_key in seen:
+                    brand_norm = _normalize_brand_key(brand)
+                    brand_key = f"b2b_brand_{brand_norm}"
+                    if len(brand_norm) >= 4 and brand_key in seen:
                         seen.add(ch_key)
                         continue
 
@@ -211,15 +218,13 @@ def run_b2b_hunter(seen):
                     if not contacts["phones"]:
                         continue
 
-                    # Жёсткая защита от дублей по каждому найденному номеру телефона
                     phone_keys = [f"b2b_phone_{p}" for p in contacts["phones"]]
                     if any(pk in seen for pk in phone_keys):
                         seen.add(ch_key)
                         continue
 
-                    # Сохраняем в базу seen и канал, и бренд, и все номера телефонов
                     seen.add(ch_key)
-                    if len(_normalize_brand_key(brand)) >= 4:
+                    if len(brand_norm) >= 4:
                         seen.add(brand_key)
                     for pk in phone_keys:
                         seen.add(pk)
@@ -233,10 +238,11 @@ def run_b2b_hunter(seen):
 
                     leads.append({
                         "title": title,
-                        "url": f"https://t.me/{username}" if username else f"https://t.me/c/{str(ch.id).replace('-100', '')}/1",
+                        "url": f"https://t.me{username}" if username else f"https://t.me{str(ch.id).replace('-100', '')}/1",
                         "niche": niche,
                         "contacts": contacts,
                         "pitch": pitch
                     })
                     time.sleep(1.5)
                 time.sleep(1.5)
+    except Exception as e:
