@@ -58,16 +58,13 @@ def _extract_contacts(html_text):
 
 def _search_web_candidates(query):
     results = []
-    # 1. Пробуем DuckDuckGo Lite (меньше блокировок для облачных IP)
     try:
         url = "https://lite.duckduckgo.com/lite/"
         data = urllib.parse.urlencode({"q": query}).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers=HEADERS)
         with urllib.request.urlopen(req, timeout=15) as resp:
             html = resp.read().decode("utf-8", errors="ignore")
-        links = re.findall(r"class='result-link'[^>]*href="([^"]+)"[^>]*>(.*?)</a>", html, re.DOTALL)
-        if not links:
-            links = re.findall(r'class="result-link"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL)
+        links = re.findall(r'class=["\']result-link["\'][^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html, re.DOTALL)
         for href, title_raw in links:
             if "uddg=" in href:
                 parsed = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
@@ -79,10 +76,9 @@ def _search_web_candidates(query):
     except Exception as e:
         print(f"[B2B-Охотник] DDG Lite ошибка: {e}")
 
-    # 2. Резервный поиск через Bing, если DDG вернул пустоту
     if not results:
         try:
-            url = "https://www.bing.com/search?q=" + urllib.parse.quote(query)
+            url = "https://bing.com" + urllib.parse.quote(query)
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=15) as resp:
                 html = resp.read().decode("utf-8", errors="ignore")
@@ -116,7 +112,7 @@ def _analyze_company_with_ai(company_title, url, page_text):
         "Проанализируй текст с сайта найденной компании из Краснодара.\n"
         "1) Подходит ли эта компания как потенциальный B2B-клиент или подрядчик для нашего цеха? (Например: рекламное агентство, фасадчики, строители, дизайнеры, мебельщики, организаторы мероприятий).\n"
         "2) Если ДА — напиши короткое, живое, нешаблонное сообщение для отправки им в WhatsApp или Telegram (3-4 предложения): покажи, что мы изучили их профиль, предложи сотрудничество на субподряде или срочный раскрой/фрезеровку в Краснодаре без выходных по цене от 50 ₽/м.п., без воды.\n"
-        "Ответь СТРОГО в формате JSON:\n"
+        "Ответь СТРОГО в JSON:\n"
         '{"is_target": true/false, "niche": "краткая ниша компании", "pitch": "готовое сообщение для отправки клиенту"}\n\n'
         f"Название/Заголовок: {company_title}\nСайт: {url}\nТекст сайта:\n{page_text[:2500]}"
     )
@@ -153,7 +149,6 @@ def run_b2b_hunter(seen):
                 with urllib.request.urlopen(req, timeout=12) as resp:
                     html = resp.read().decode("utf-8", errors="ignore")
                 contacts = _extract_contacts(html)
-                # Если на целевой странице нет контактов, пробуем главную страницу сайта
                 if not (contacts["phones"] or contacts["tg"] or contacts["wa"]) and url != base_url:
                     try:
                         req_home = urllib.request.Request(base_url, headers=HEADERS)
