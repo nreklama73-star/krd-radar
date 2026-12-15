@@ -58,8 +58,11 @@ def _extract_contacts(html_text):
 
 def _search_web_candidates(query):
     results = []
+    encoded_q = urllib.parse.quote(query)
+
+    # 1. DuckDuckGo Lite
     try:
-        url = "https://lite.duckduckgo.com/lite/"
+        url = "https://duckduckgo.com"
         data = urllib.parse.urlencode({"q": query}).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers=HEADERS)
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -76,9 +79,10 @@ def _search_web_candidates(query):
     except Exception as e:
         print(f"[B2B-Охотник] DDG Lite ошибка: {e}")
 
+    # 2. Bing Search (резерв)
     if not results:
         try:
-            url = "https://bing.com" + urllib.parse.quote(query)
+            url = f"https://bing.com{encoded_q}&setlang=ru"
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=15) as resp:
                 html = resp.read().decode("utf-8", errors="ignore")
@@ -93,7 +97,8 @@ def _search_web_candidates(query):
     skip_domains = [
         "avito.", "2gis.", "yandex.", "vk.com", "youtube.", "profi.ru", "hh.ru",
         "zoon.", "yell.", "fl.ru", "habr.", "duckduckgo.", "bing.", "google.",
-        "wildberries.", "ozon.", "tiu.ru", "pulscen.", "blizko.", "spravker.", "cataloxy."
+        "wildberries.", "ozon.", "tiu.ru", "pulscen.", "blizko.", "spravker.", "cataloxy.",
+        "microsoft.", "msn."
     ]
     for title, u in results:
         domain = urllib.parse.urlparse(u).netloc.lower()
