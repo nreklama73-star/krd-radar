@@ -13,9 +13,11 @@ b2b_brand_ремонтидизайнинтерьера
 b2b_brand_ресторанастория
 b2b_brand_рестораноблака
 b2b_brand_ресторанпарк
+b2b_brand_ресторанромантики
 b2b_brand_ресторанугли
 b2b_brand_рестораншатер
 b2b_brand_супресторан
+b2b_brand_урыбакабаркафересторан
 b2b_phone_78002015757
 b2b_phone_78622257470
 b2b_phone_78625552642
@@ -33,8 +35,10 @@ b2b_phone_79388880997
 b2b_phone_79628818880
 b2b_phone_79649246161
 b2b_phone_79673089967
+b2b_phone_79882339969
 b2b_phone_79885079087
 b2b_phone_79892781188
+b2b_phone_79996577008
 http://hitech-stone.ru/
 http://konstruktorprazdnikov.ru/
 http://minaeva-design.ru/novogodneye-oformleniye-vitrin
@@ -564,11 +568,13 @@ https://zao-era.ru/
 tg_b2b_1256867530
 tg_b2b_1516774262
 tg_b2b_1543386332
+tg_b2b_1546147573
 tg_b2b_1552043298
 tg_b2b_1603272828
 tg_b2b_1683659625
 tg_b2b_1695281305
 tg_b2b_1701985595
+tg_b2b_1703858301
 tg_b2b_1741660932
 tg_b2b_1750052806
 tg_b2b_1763299799
