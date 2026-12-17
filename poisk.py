@@ -9,6 +9,7 @@ from scout_1_tg import run_tg_scout
 from scout_2_vk import run_vk_scout
 from scout_3_web import run_web_scout
 from scout_4_b2b_hunter import run_b2b_hunter
+from scout_5_tenders import run_tender_scout
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or ""
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or ""
@@ -139,7 +140,8 @@ def main():
     results_tg = run_tg_scout(seen) or []
     results_vk = run_vk_scout(seen) or []
     results_web = run_web_scout(seen) or []
-    all_hot = results_tg + results_vk + results_web
+    results_tenders = run_tender_scout(seen) or []
+    all_hot = results_tg + results_vk + results_web + results_tenders
 
     for source, link, snippet in all_hot:
         msg = (
@@ -165,7 +167,7 @@ def main():
 
     summary = (
         f"Итог цикла DEKOR-KRD:\n"
-        f"• Горячие заявки: {len(all_hot)} (TG: {len(results_tg)}, VK: {len(results_vk)}, Веб: {len(results_web)})\n"
+        f"• Горячие заявки: {len(all_hot)} (TG: {len(results_tg)}, VK: {len(results_vk)}, Веб: {len(results_web)}, Тендеры: {len(results_tenders)})\n"
         f"• Новые B2B-контакты (мобильный/TG): {len(b2b_leads)}"
     )
     print(summary)
