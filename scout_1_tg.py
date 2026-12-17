@@ -145,7 +145,7 @@ def run_tg_scout(seen):
                             if msg.date and msg.date < min_dt:
                                 break
                             process_message(client, msg, title, entity, username, me_id)
-                    except Exception:
+                    except BaseException:
                         pass
                 elif dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS):
                     if entity.id not in checked_ids:
@@ -156,7 +156,7 @@ def run_tg_scout(seen):
                                 if msg.date and msg.date < min_dt:
                                     break
                                 process_message(client, msg, title, entity, username, me_id)
-                        except Exception:
+                        except BaseException:
                             pass
                         try:
                             full = client(GetFullChannelRequest(channel=entity))
@@ -169,7 +169,7 @@ def run_tg_scout(seen):
                                     if msg.date and msg.date < min_dt:
                                         break
                                     process_message(client, msg, f"Комментарии: {title}", disc, getattr(disc, "username", None), me_id)
-                        except Exception:
+                        except BaseException:
                             pass
 
             for d_term in DISCOVERY_TERMS:
@@ -188,15 +188,15 @@ def run_tg_scout(seen):
                                 if msg.date and msg.date < min_dt:
                                     break
                                 process_message(client, msg, f"Открытый чат: {chat_title}", chat, getattr(chat, "username", None), me_id)
-                        except Exception:
+                        except BaseException:
                             continue
                         time.sleep(1.5)
-                except Exception as e:
-                    print(f"[Разведчик 1 - TG Discovery] Поиск '{d_term}': {e}")
+                except BaseException as e:
+                    print(f"[Разведчик 1 - TG Discovery] Поиск '{d_term}': {type(e).__name__}")
 
             for query in GLOBAL_TG_QUERIES:
                 try:
-                    for msg in client.iter_messages(None, search=query, limit=50):
+                    for msg in client.iter_messages(None, search=query, limit=35):
                         if msg.date and msg.date < min_dt:
                             continue
                         chat = msg.chat
@@ -207,10 +207,12 @@ def run_tg_scout(seen):
                             continue
                         process_message(client, msg, f"Поиск TG ({chat_title})", chat, getattr(chat, "username", None), me_id)
                     time.sleep(1.2)
-                except Exception as e:
-                    print(f"[Разведчик 1 - TG Global] Ошибка по '{query}': {e}")
-    except Exception as e:
-        print(f"[Разведчик 1 - TG] Критическая ошибка сессии Telethon: {e}")
+                except BaseException as e:
+                    print(f"[Разведчик 1 - TG Global] Таймаут/пауза по '{query}' ({type(e).__name__}), идём дальше")
+                    time.sleep(2.0)
+                    continue
+    except BaseException as e:
+        print(f"[Разведчик 1 - TG] Остановка сессии Telethon ({type(e).__name__}): {e}")
 
     save_history(replied_users, REPLIED_USERS_FILE)
     print(f"[Разведчик 1 - TG] Площадок: {checked_count} | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
