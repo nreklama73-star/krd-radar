@@ -3,6 +3,7 @@ import html
 import time
 import urllib.request
 import urllib.parse
+import urllib.error
 from analyzer import load_history, save_history
 from scout_1_tg import run_tg_scout
 from scout_3_web import run_web_scout
@@ -19,67 +20,93 @@ def esc(text):
     return html.escape(str(text or ""), quote=False)
 
 
+def _post_tg(method, payload, timeout=15):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
+    data = urllib.parse.urlencode(payload).encode("utf-8")
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=timeout)
+        return True, ""
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        return False, f"{e} | Ответ TG: {err_body}"
+    except Exception as e:
+        return False, str(e)
+
+
+def _split_text(text, max_len=3900):
+    if len(text) <= max_len:
+        return [text]
+    chunks = []
+    while text:
+        if len(text) <= max_len:
+            chunks.append(text)
+            break
+        split_at = text.rfind("\n", 0, max_len)
+        if split_at == -1:
+            split_at = max_len
+        chunks.append(text[:split_at])
+        text = text[split_at:].lstrip("\n")
+    return chunks
+
+
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
         print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
         return
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    data = urllib.parse.urlencode({
-        "chat_id": CHAT_ID,
-        "text": text,
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True
-    }).encode("utf-8")
-    try:
-        urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=15)
-    except Exception as e:
-        print(f"Ошибка HTML ({e}), отправляю обычным текстом")
-        data_plain = urllib.parse.urlencode({
+
+    for chunk in _split_text(text):
+        ok, err = _post_tg("sendMessage", {
             "chat_id": CHAT_ID,
-            "text": text.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", ""),
+            "text": chunk,
+            "parse_mode": "HTML",
             "disable_web_page_preview": True
-        }).encode("utf-8")
-        try:
-            urllib.request.urlopen(urllib.request.Request(url, data=data_plain), timeout=15)
-        except Exception as e2:
-            print(f"Ошибка отправки в Telegram: {e2}")
+        })
+        if not ok:
+            print(f"Ошибка HTML ({err}), отправляю обычным текстом")
+            plain = (chunk.replace("<b>", "").replace("</b>", "")
+                          .replace("<code>", "").replace("</code>", ""))
+            ok2, err2 = _post_tg("sendMessage", {
+                "chat_id": CHAT_ID,
+                "text": html.unescape(plain),
+                "disable_web_page_preview": True
+            })
+            if not ok2:
+                print(f"Ошибка отправки в Telegram: {err2}")
+        time.sleep(0.4)
 
 
 def send_telegram_photo(photo_url, caption):
     if not BOT_TOKEN or not CHAT_ID:
         print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
         return
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
 
     if len(caption) <= 1020:
-        data = urllib.parse.urlencode({
+        ok, err = _post_tg("sendPhoto", {
             "chat_id": CHAT_ID,
             "photo": photo_url,
             "caption": caption,
             "parse_mode": "HTML"
-        }).encode("utf-8")
-        try:
-            urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=20)
+        }, timeout=20)
+        if ok:
             return
-        except Exception as e:
-            print(f"Ошибка sendPhoto с подписью ({e}), отправляю фото и текст раздельно")
+        print(f"Ошибка sendPhoto с подписью ({err}), отправляю фото и текст раздельно")
 
-    try:
-        data_photo = urllib.parse.urlencode({
-            "chat_id": CHAT_ID,
-            "photo": photo_url
-        }).encode("utf-8")
-        urllib.request.urlopen(urllib.request.Request(url, data=data_photo), timeout=20)
+    ok_photo, err_photo = _post_tg("sendPhoto", {
+        "chat_id": CHAT_ID,
+        "photo": photo_url
+    }, timeout=20)
+    if not ok_photo:
+        print(f"Не удалось отправить фото ({err_photo})")
+    else:
         time.sleep(0.5)
-    except Exception as e:
-        print(f"Не удалось отправить фото ({e})")
 
     send_telegram(caption)
 
 
 def format_b2b_card(lead):
     c = lead["contacts"]
-    pitch_encoded = urllib.parse.quote(lead["pitch"])
+    short_pitch = lead["pitch"][:500]
+    pitch_encoded = urllib.parse.quote(short_pitch)
     lines = [
         "🎯 <b>НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)</b>",
         f"🏢 <b>Компания:</b> {esc(lead['title'])}",
