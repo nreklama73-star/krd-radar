@@ -1,9 +1,11 @@
 b2b_brand_12устрицрестораниглэмпинг
 b2b_brand_agкейтеринггастрожурнал
 b2b_brand_avenueавенюдизайнинтерьера
+b2b_brand_crystaldentстоматология
 b2b_brand_gelenhomeотдыхрестораныжильё
 b2b_brand_lucianoотель5звездв
 b2b_brand_mякновыйресторан
+b2b_brand_woworthoстоматология
 b2b_brand_yukointeriorдизайнинтерьера
 b2b_brand_академияпраздникакейтеринг
 b2b_brand_аринбердресторанибанкетныйзал
@@ -43,6 +45,7 @@ b2b_brand_рестораныsantorini
 b2b_brand_ресторанызаведения
 b2b_brand_рестораныкраснодара
 b2b_brand_рестошашлычнаятандырджан
+b2b_brand_стоматологияэскулап
 b2b_brand_супресторан
 b2b_brand_урыбакабаркафересторан
 b2b_brand_фуршеткейтерингзакуски
@@ -69,6 +72,7 @@ b2b_phone_79194104221
 b2b_phone_79282100060
 b2b_phone_79282397676
 b2b_phone_79288808908
+b2b_phone_79298282595
 b2b_phone_79384056393
 b2b_phone_79384179376
 b2b_phone_79384409777
@@ -93,6 +97,7 @@ b2b_phone_79910778905
 b2b_phone_79996577008
 b2b_tg_boost
 b2b_tg_elenakovalen_ko
+b2b_tg_eskulap_yug
 b2b_tg_kroshka_cake
 b2b_tg_lisamel_manager
 b2b_tg_minikitina_manager
@@ -101,6 +106,7 @@ b2b_tg_pirinav79
 b2b_tg_telepenadivane
 b2b_tg_valeriyarozhenko
 b2b_tg_victoria_3009
+b2b_tg_wowortho_clinic
 http://hitech-stone.ru/
 http://konstruktorprazdnikov.ru/
 http://minaeva-design.ru/novogodneye-oformleniye-vitrin
@@ -672,9 +678,11 @@ tg_b2b_2064252494
 tg_b2b_2101219493
 tg_b2b_2113408943
 tg_b2b_2114637682
+tg_b2b_2116894939
 tg_b2b_2126322369
 tg_b2b_2139171219
 tg_b2b_2160866037
+tg_b2b_2183528356
 tg_b2b_2198311253
 tg_b2b_2201873296
 tg_b2b_2210000900
@@ -685,6 +693,7 @@ tg_b2b_2267335519
 tg_b2b_2282042234
 tg_b2b_2298136123
 tg_b2b_2316824467
+tg_b2b_2329559364
 tg_b2b_2370810720
 tg_b2b_2376314940
 tg_b2b_2391400589
