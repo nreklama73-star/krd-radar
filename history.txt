@@ -9,6 +9,7 @@ b2b_brand_woworthoстоматология
 b2b_brand_yukointeriorдизайнинтерьера
 b2b_brand_академияпраздникакейтеринг
 b2b_brand_аринбердресторанибанкетныйзал
+b2b_brand_атмосфераотель
 b2b_brand_банкетыкейтерингв
 b2b_brand_дизайнинтерьераstyle
 b2b_brand_дизайнинтерьеравалерияроженко
@@ -25,6 +26,8 @@ b2b_brand_крошкакондитерская
 b2b_brand_лавкимангалыстолыикраснодарскийкрай
 b2b_brand_лучезарныйрезорт4отельв
 b2b_brand_мебельloftмангалымангальныезоныпериллаворотакалиткизаборыметаллоконструкции
+b2b_brand_отель
+b2b_brand_отельвелес
 b2b_brand_отельулгорнаяд1б
 b2b_brand_панипаникондитерская
 b2b_brand_причал93ресторан
@@ -56,6 +59,7 @@ b2b_phone_78622257470
 b2b_phone_78625552642
 b2b_phone_79054723269
 b2b_phone_79180113222
+b2b_phone_79180402225
 b2b_phone_79181036560
 b2b_phone_79181194990
 b2b_phone_79181436797
@@ -74,6 +78,7 @@ b2b_phone_79282397676
 b2b_phone_79288808908
 b2b_phone_79298282595
 b2b_phone_79384056393
+b2b_phone_79384098592
 b2b_phone_79384179376
 b2b_phone_79384409777
 b2b_phone_79384540808
@@ -86,6 +91,7 @@ b2b_phone_79628818880
 b2b_phone_79649246161
 b2b_phone_79673089967
 b2b_phone_79882339969
+b2b_phone_79883332005
 b2b_phone_79884160303
 b2b_phone_79885079087
 b2b_phone_79888889933
@@ -103,8 +109,11 @@ b2b_tg_lisamel_manager
 b2b_tg_minikitina_manager
 b2b_tg_panipani_krd
 b2b_tg_pirinav79
+b2b_tg_restaurant_marinad
+b2b_tg_skybar_atmosphere
 b2b_tg_telepenadivane
 b2b_tg_valeriyarozhenko
+b2b_tg_veleshotel
 b2b_tg_victoria_3009
 b2b_tg_wowortho_clinic
 http://hitech-stone.ru/
@@ -643,12 +652,14 @@ tg_b2b_1256867530
 tg_b2b_1275477274
 tg_b2b_1346656675
 tg_b2b_1358624078
+tg_b2b_1380753248
 tg_b2b_1481351425
 tg_b2b_1516774262
 tg_b2b_1522324971
 tg_b2b_1543386332
 tg_b2b_1546147573
 tg_b2b_1552043298
+tg_b2b_1556628988
 tg_b2b_1603272828
 tg_b2b_1617767346
 tg_b2b_1633750548
@@ -665,6 +676,7 @@ tg_b2b_1750052806
 tg_b2b_1759966610
 tg_b2b_1763299799
 tg_b2b_1778540747
+tg_b2b_1783614442
 tg_b2b_1797551640
 tg_b2b_1806805142
 tg_b2b_1865924465
@@ -687,6 +699,7 @@ tg_b2b_2183528356
 tg_b2b_2198311253
 tg_b2b_2201873296
 tg_b2b_2210000900
+tg_b2b_2215249181
 tg_b2b_2219201867
 tg_b2b_2236355090
 tg_b2b_2259054716
@@ -705,6 +718,7 @@ tg_b2b_2544596186
 tg_b2b_2546459175
 tg_b2b_2613522211
 tg_b2b_2632342216
+tg_b2b_2644389238
 tg_b2b_2645165432
 tg_b2b_2681363793
 tg_b2b_2834872398
@@ -716,6 +730,7 @@ tg_b2b_3403854709
 tg_b2b_3419009182
 tg_b2b_3443889272
 tg_b2b_3514504286
+tg_b2b_3618723103
 tg_b2b_3864927113
 tg_b2b_4346950402
 tg_b2b_4379803954
