@@ -6,14 +6,15 @@ import urllib.parse
 import urllib.error
 from analyzer import load_history, save_history
 from scout_1_tg import run_tg_scout
+from scout_2_vk import run_vk_scout
 from scout_3_web import run_web_scout
 from scout_4_b2b_hunter import run_b2b_hunter
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or ""
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or ""
 
-DEFAULT_PHOTO_FACADE = "https://dekor-23.ru/images/facade-grey.jpg"
-DEFAULT_PHOTO_HORECA = "https://dekor-23.ru/images/horeca-1.jpg"
+DEFAULT_PHOTO_FACADE = "https://dekor-23.ru/wp-content/uploads/2023/10/fasad-3d.jpg"
+DEFAULT_PHOTO_HORECA = "https://dekor-23.ru/wp-content/uploads/2023/10/doska-yasen.jpg"
 
 
 def esc(text):
@@ -105,50 +106,46 @@ def send_telegram_photo(photo_url, caption):
 
 def format_b2b_card(lead):
     c = lead["contacts"]
-    short_pitch = lead["pitch"][:500]
+    short_pitch = lead["pitch"][:450]
     pitch_encoded = urllib.parse.quote(short_pitch)
     lines = [
-        "🎯 <b>НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)</b>",
+        "🎯 <b>ЖИВОЙ B2B-КЛИЕНТ (ПРОВЕРЕННЫЙ КОНТАКТ)</b>",
         f"🏢 <b>Компания:</b> {esc(lead['title'])}",
         f"📌 <b>Ниша:</b> {esc(lead['niche'])}",
-        f"🌐 <b>Канал:</b> {esc(lead['url'])}",
+        f"🌐 <b>Источник:</b> {esc(lead['url'])}",
         ""
     ]
     if c["phones"]:
-        lines.append("📞 <b>Телефон:</b> " + ", ".join(f"+{esc(p)}" for p in c["phones"]))
-    if c["wa"]:
-        wa_num = c["wa"][0]
-        lines.append(f"💬 <b>WhatsApp (1 клик с текстом):</b> https://wa.me/{wa_num}?text={pitch_encoded}")
-    elif c["phones"]:
-        wa_num = c["phones"][0]
-        lines.append(f"💬 <b>WhatsApp (по номеру):</b> https://wa.me/{wa_num}?text={pitch_encoded}")
+        lines.append("📞 <b>Мобильный:</b> " + ", ".join(f"+{esc(p)}" for p in c["phones"]))
+        primary_phone = c["phones"][0]
+        lines.append(f"💬 <b>WhatsApp (в 1 клик):</b> https://wa.me/{primary_phone}?text={pitch_encoded}")
+        lines.append(f"📲 <b>Telegram по номеру:</b> https://t.me/+{primary_phone}")
     if c["tg"]:
         tg_user = c["tg"][0]
-        lines.append(f"✈️ <b>Telegram:</b> https://t.me/{esc(tg_user)}")
-    if c["emails"]:
-        lines.append("✉️ <b>Email:</b> " + ", ".join(esc(e) for e in c["emails"]))
+        lines.append(f"✈️ <b>Telegram (ник):</b> https://t.me/{esc(tg_user)}")
 
     lines.extend([
         "",
-        "📝 <b>Готовое КП (нажмите чтобы скопировать):</b>",
+        "📝 <b>Текст КП (нажмите, чтобы скопировать):</b>",
         f"<code>{esc(lead['pitch'])}</code>"
     ])
     return "\n".join(lines)
 
 
 def main():
-    print("=== Запуск системы поиска и продаж DEKOR-KRD ===")
+    print("=== Запуск системы поиска клиентов DEKOR-KRD ===")
     seen = load_history()
 
     results_tg = run_tg_scout(seen) or []
+    results_vk = run_vk_scout(seen) or []
     results_web = run_web_scout(seen) or []
-    all_hot = results_tg + results_web
+    all_hot = results_tg + results_vk + results_web
 
     for source, link, snippet in all_hot:
         msg = (
-            f"🔥 <b>ГОРЯЧИЙ ЗАПРОС</b>\n{esc(source)}\n\n"
-            f"📝 <b>Текст:</b>\n{esc(snippet)}\n\n"
-            f"🔗 <a href=\"{esc(link)}\">Открыть источник</a>"
+            f"🔥 <b>ГОРЯЧИЙ ЗАКАЗЧИК</b>\n{esc(source)}\n\n"
+            f"📝 <b>Запрос:</b>\n{esc(snippet)}\n\n"
+            f"🔗 <a href=\"{esc(link)}\">Перейти к заявке</a>"
         )
         send_telegram(msg)
         time.sleep(1.2)
@@ -168,8 +165,8 @@ def main():
 
     summary = (
         f"Итог цикла DEKOR-KRD:\n"
-        f"• Горячие запросы: {len(all_hot)} (TG: {len(results_tg)}, Форумы: {len(results_web)})\n"
-        f"• Найдено новых B2B-клиентов с КП: {len(b2b_leads)}"
+        f"• Горячие заявки: {len(all_hot)} (TG: {len(results_tg)}, VK: {len(results_vk)}, Веб: {len(results_web)})\n"
+        f"• Новые B2B-контакты (мобильный/TG): {len(b2b_leads)}"
     )
     print(summary)
 

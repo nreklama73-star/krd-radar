@@ -1,10 +1,9 @@
-
 import os
 import time
 import json
 import urllib.request
 import urllib.parse
-from analyzer import clean_text, is_relevant, detect_category
+from analyzer import clean_text, is_relevant, detect_category, get_text_fingerprint
 
 try:
     from filter_config import VK_SEARCH_QUERIES
@@ -15,7 +14,6 @@ VK_TOKEN = os.environ.get("VK_TOKEN") or ""
 MAX_AGE_HOURS = 120
 
 BASE_LOCAL_QUERIES = [
-    # ЧПУ, фасады, раскрой и вывески
     "ищу фрезеровку Краснодар",
     "кто фрезерует Краснодар",
     "фрезеровка ЧПУ Краснодар",
@@ -31,23 +29,13 @@ BASE_LOCAL_QUERIES = [
     "столешница искусственный камень Краснодар",
     "вентфасад подрядчик Краснодар",
     "фасадные кассеты изготовление Краснодар",
-
-    # Живые запросы покупателей подарков (Краснодар)
-    "нужен подарок Краснодар",
-    "ищу подарок Краснодар",
-    "хочу купить подарок Краснодар",
-    "хочу купить оригинальный подарок Краснодар",
-    "хочу купить подарочный набор Краснодар",
-    "подарок на Новый год Краснодар",
-    "оригинальный подарок Краснодар",
-    "индивидуальный подарок Краснодар",
-    "посоветуйте подарок Краснодар",
-    "подарок на заказ Краснодар",
-    "подарки из дерева Краснодар",
-    "гравировка на подарках Краснодар",
-    "где сделать гравировку Краснодар",
-
-    # Побережье
+    "доски для подачи Краснодар",
+    "доски для стейков Краснодар",
+    "посуда из дерева для ресторанов",
+    "менажницы на заказ Краснодар",
+    "шашлычный поднос на заказ",
+    "подносы из дерева Краснодар",
+    "гравировка логотипа на досках",
     "вывеска заказать Сочи",
     "фрезеровка ЧПУ Сочи",
     "вывеска заказать Новороссийск",
@@ -71,8 +59,9 @@ GROUP_DEMAND_MARKERS = [
     "ищу", "ищем", "нужен", "нужна", "нужно", "нужны", "хочу купить",
     "посоветуйте", "подскажите", "кто делает", "кто сделает",
     "кто режет", "кто фрезерует", "кто гравирует", "требуется подрядчик",
-    "где заказать", "где раскроить", "где вырезать", "где сделать", "где купить", "просчитать заказ"
+    "где заказать", "где раскроить", "где вырезать", "где сделать", "просчитать заказ"
 ]
+
 
 def run_vk_scout(seen):
     if not VK_TOKEN:
@@ -83,11 +72,9 @@ def run_vk_scout(seen):
     total_posts_checked = 0
     now_ts = int(time.time())
     min_ts = now_ts - MAX_AGE_HOURS * 3600
-    vk_api_host = ".".join(["api", "vk", "com"])
-    vk_web_host = ".".join(["vk", "com"])
-    vk_api = f"https://{vk_api_host}/method/newsfeed.search"
+    vk_api = "https://api.vk.com/method/newsfeed.search"
 
-    all_queries = [(q, "Краснодарский край") for q in LOCAL_QUERIES] + [(q, "РФ/СНГ/Удаленно") for q in REMOTE_QUERIES]
+    all_queries = [(q, "Краснодарский край") for q in LOCAL_QUERIES] + [(q, "РФ/Удаленно") for q in REMOTE_QUERIES]
 
     for q, region_tag in all_queries:
         params = urllib.parse.urlencode({
@@ -124,13 +111,20 @@ def run_vk_scout(seen):
                 if not any(m in t_low for m in GROUP_DEMAND_MARKERS):
                     continue
 
-            link = f"https://{vk_web_host}/wall{owner_id}_{post_id}"
+            link = f"https://vk.com/wall{owner_id}_{post_id}"
             if link in seen:
                 continue
 
             cleaned = clean_text(text)
+            txt_hash = get_text_fingerprint(cleaned)
+            if txt_hash and txt_hash in seen:
+                seen.add(link)
+                continue
+
             if is_relevant(cleaned):
                 seen.add(link)
+                if txt_hash:
+                    seen.add(txt_hash)
                 cat = detect_category(cleaned)
                 found.append((f"{cat}\n📍 Источник: ВКонтакте ({region_tag})", link, cleaned[:500]))
 

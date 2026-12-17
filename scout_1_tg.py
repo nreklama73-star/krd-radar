@@ -18,29 +18,23 @@ AUTO_SEND_ENABLED = True
 MAX_AUTO_REPLIES_PER_RUN = 3
 REPLIED_USERS_FILE = "replied_users.txt"
 
-# Убрали "барахолк" и "объявлен", оставили только профильные деловые и ресторанные чаты
 ALLOWED_CHANNEL_KEYWORDS = [
     "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн",
     "подряд", "мебел", "краснодар", "кубан", "юг", "сочи", "новоросс", "анапа",
-    "вывеск", "наружк", "коммерц", "ресторан", "общепит", "horeca", "хорека", "шеф"
+    "вывеск", "наружк", "коммерц", "ресторан", "общепит", "horeca", "хорека", "шеф", "снабжен"
 ]
 
-# Запрещённые названия групп (барахолки, работа, новости)
 BAD_CHAT_KEYWORDS = [
     "барахолк", "объявлен", "ваканс", "работа", "подработк", "разнорабоч",
     "чп краснодар", "новости", "сводк", "дтп", "афиша", "знакомств"
 ]
 
-# Поисковые запросы строго по двум направлениям: ЧПУ-раскрой/фасады и посуда HoReCa
 GLOBAL_TG_QUERIES = [
-    # Тема 1: ЧПУ-раскрой и 3D-фасады
     "кто режет пвх", "кто режет акрил", "кто режет фанеру", "кто режет композит", "кто режет акп",
     "фрезеровка краснодар", "раскрой краснодар", "раскрой композита", "фрезеровка акп", "пазовка акп",
     "фасадные кассеты", "вывеска краснодар", "объемные буквы краснодар",
     "раскрой фанеры краснодар", "резка акрила краснодар", "оргстекло краснодар", "вентфасад краснодар",
     "чпу краснодар", "услуги чпу краснодар",
-
-    # Тема 2: Посуда из дерева / шашлычные подносы / стейк-доски для HoReCa
     "доски для подачи краснодар", "доски для стейков", "шашлычный поднос",
     "блюдо для шашлыка", "посуда из дерева для ресторанов", "деревянная посуда краснодар",
     "менажницы на заказ", "подносы из дерева на заказ", "доски с логотипом", "посуда horeca"
@@ -50,6 +44,7 @@ DISCOVERY_TERMS = [
     "рекламщики юга", "наружная реклама краснодар", "наружная реклама чат",
     "рекламное производство", "чпу фрезеровка чат", "мебельщики краснодар",
     "дизайнеры краснодар", "фасадчики краснодар", "строители краснодар",
+    "снабженцы краснодар", "застройщики краснодар",
     "рестораторы краснодар", "общепит краснодар", "шеф повара краснодар", "horeca юг"
 ]
 
@@ -117,7 +112,7 @@ def run_tg_scout(seen):
                 and is_person
                 and sender_id
                 and sender_id not in replied_users
-                and is_safe_for_auto_reply(cleaned)
+                and is_safe_for_auto_reply(context_text)
             ):
                 try:
                     client.send_message(sender, get_clean_pitch(context_text))
@@ -163,19 +158,19 @@ def run_tg_scout(seen):
                                 process_message(client, msg, title, entity, username, me_id)
                         except Exception:
                             pass
-                    try:
-                        full = client(GetFullChannelRequest(channel=entity))
-                        linked_id = getattr(full.full_chat, "linked_chat_id", None)
-                        if linked_id and linked_id not in checked_ids:
-                            checked_ids.add(linked_id)
-                            checked_count += 1
-                            disc = client.get_entity(linked_id)
-                            for msg in client.iter_messages(disc, limit=150):
-                                if msg.date and msg.date < min_dt:
-                                    break
-                                process_message(client, msg, f"Комментарии: {title}", disc, getattr(disc, "username", None), me_id)
-                    except Exception:
-                        pass
+                        try:
+                            full = client(GetFullChannelRequest(channel=entity))
+                            linked_id = getattr(full.full_chat, "linked_chat_id", None)
+                            if linked_id and linked_id not in checked_ids:
+                                checked_ids.add(linked_id)
+                                checked_count += 1
+                                disc = client.get_entity(linked_id)
+                                for msg in client.iter_messages(disc, limit=150):
+                                    if msg.date and msg.date < min_dt:
+                                        break
+                                    process_message(client, msg, f"Комментарии: {title}", disc, getattr(disc, "username", None), me_id)
+                        except Exception:
+                            pass
 
             for d_term in DISCOVERY_TERMS:
                 try:
@@ -195,7 +190,7 @@ def run_tg_scout(seen):
                                 process_message(client, msg, f"Открытый чат: {chat_title}", chat, getattr(chat, "username", None), me_id)
                         except Exception:
                             continue
-                    time.sleep(1.5)
+                        time.sleep(1.5)
                 except Exception as e:
                     print(f"[Разведчик 1 - TG Discovery] Поиск '{d_term}': {e}")
 

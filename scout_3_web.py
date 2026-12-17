@@ -11,27 +11,27 @@ HEADERS = {
     "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5"
 }
 
-# 1. Профильные RSS-ленты заказов и фриланс-бирж (рабочие источники)
 RSS_FEEDS = [
     ("Форум CNC-Club (Все новые темы)", ["https://cnc-club.ru/forum/feed.php", "https://www.cnc-club.ru/forum/feed.php"]),
     ("Форум CNC-Club (Новые сообщения)", ["https://cnc-club.ru/forum/feed.php?mode=posts", "https://www.cnc-club.ru/forum/feed.php?mode=posts"]),
-    ("FL.ru (Заказы: Дизайн, 3D, интерьеры)", ["https://www.fl.ru/rss/all.xml?category=3"]),
     ("FL.ru (Заказы: Архитектура и инжиниринг)", ["https://www.fl.ru/rss/all.xml?category=14"]),
-    ("Freelance.ru (Все новые заказы)", ["https://freelance.ru/rss/projects.xml"]),
 ]
 
-# 2. Живой веб-поиск свежих заявок по двум нишам (ЧПУ/фасады и посуда HoReCa)
 WEB_SEARCH_QUERIES = [
-    "заказать чпу раскрой краснодар",
-    "фрезеровка композита краснодар заказать",
-    "посуда из дерева для ресторанов заказать",
-    "доски для стейков с логотипом заказать"
+    '"ищу" "фрезеровка" краснодар',
+    '"нужен раскрой" фанеры OR пвх OR композита краснодар',
+    '"кто режет" OR "где вырезать" фанеру OR акрил краснодар',
+    '"фрезеровка композита" OR "фасадные кассеты" подрядчик краснодар',
+    '"посуда из дерева" "для ресторана" OR "оптом" заказать',
+    '"доски для подачи" OR "доски для стейков" с логотипом заказать',
+    'site:youdo.com/krasnodar фрезеровка OR раскрой OR лазерная резка',
+    'site:mastergrad.com краснодар чпу OR фрезеровка OR фасад',
 ]
 
 ATOM_NS = "{http://www.w3.org/2005/Atom}"
 
 
-def _fetch_text(url, timeout=28, retries=2):
+def _fetch_text(url, timeout=25, retries=2):
     last_err = None
     for attempt in range(retries):
         try:
@@ -42,7 +42,7 @@ def _fetch_text(url, timeout=28, retries=2):
         except Exception as e:
             last_err = e
             if attempt < retries - 1:
-                time.sleep(2.5)
+                time.sleep(2.0)
     raise last_err
 
 
@@ -53,7 +53,7 @@ def _parse_rss(source_name, urls, seen, found):
 
     for url in urls:
         try:
-            data = _fetch_text(url, timeout=28, retries=2)
+            data = _fetch_text(url, timeout=25, retries=2)
             if "<html" in data[:350].lower():
                 last_err = RuntimeError("сайт вернул HTML вместо RSS")
                 continue
@@ -104,10 +104,10 @@ def _parse_rss(source_name, urls, seen, found):
     return checked
 
 
-def _search_duckduckgo_rss(query, seen, found):
+def _search_duckduckgo_fresh(query, seen, found):
     checked = 0
     encoded_q = urllib.parse.quote(query)
-    url = f"https://html.duckduckgo.com/html/?q={encoded_q}"
+    url = f"https://html.duckduckgo.com/html/?q={encoded_q}&df=w"
     try:
         html_text = _fetch_text(url, timeout=20, retries=1)
         blocks = re.findall(
@@ -138,7 +138,7 @@ def _search_duckduckgo_rss(query, seen, found):
                 if txt_hash:
                     seen.add(txt_hash)
                 cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: Веб-поиск ({query})", link, f"{title}\n{snip}"[:500]))
+                found.append((f"{cat}\n📍 Источник: Свежий веб-поиск", link, f"{title}\n{snip}"[:500]))
     except Exception as e:
         print(f"[Разведчик 3 - Web] Поиск '{query}': {e}")
     return checked
@@ -152,7 +152,7 @@ def run_web_scout(seen):
         time.sleep(1.0)
 
     for q in WEB_SEARCH_QUERIES:
-        total_checked += _search_duckduckgo_rss(q, seen, found)
+        total_checked += _search_duckduckgo_fresh(q, seen, found)
         time.sleep(1.5)
 
     print(f"[Разведчик 3 - Web/RSS] Проверено записей: {total_checked} | Найдено: {len(found)}")
