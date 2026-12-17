@@ -10,6 +10,10 @@ from scout_4_b2b_hunter import run_b2b_hunter
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or ""
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or ""
 
+DEFAULT_PHOTO_FACADE = "https://dekor-23.ru"
+DEFAULT_PHOTO_HORECA = "https://dekor-23.ru"
+
+
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
         print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
@@ -35,6 +39,41 @@ def send_telegram(text):
         except Exception as e2:
             print(f"Ошибка отправки в Telegram: {e2}")
 
+
+def send_telegram_photo(photo_url, caption):
+    if not BOT_TOKEN or not CHAT_ID:
+        print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
+        return
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
+
+    # Если подпись укладывается в лимит Telegram (1024 символа), шлём одним постом с фото
+    if len(caption) <= 1000:
+        data = urllib.parse.urlencode({
+            "chat_id": CHAT_ID,
+            "photo": photo_url,
+            "caption": caption,
+            "parse_mode": "Markdown"
+        }).encode("utf-8")
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=20)
+            return
+        except Exception as e:
+            print(f"Ошибка sendPhoto с подписью ({e}), пробую отправить фото и текст раздельно")
+
+    # Запасной вариант: сначала фото, затем полный текст карточки
+    try:
+        data_photo = urllib.parse.urlencode({
+            "chat_id": CHAT_ID,
+            "photo": photo_url
+        }).encode("utf-8")
+        urllib.request.urlopen(urllib.request.Request(url, data=data_photo), timeout=20)
+        time.sleep(0.5)
+    except Exception as e:
+        print(f"Не удалось отправить фото ({e})")
+
+    send_telegram(caption)
+
+
 def format_b2b_card(lead):
     c = lead["contacts"]
     pitch_encoded = urllib.parse.quote(lead["pitch"])
@@ -42,7 +81,7 @@ def format_b2b_card(lead):
         f"🎯 *НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)*",
         f"🏢 *Компания:* {lead['title']}",
         f"📌 *Ниша:* {lead['niche']}",
-        f"🌐 *Сайт:* {lead['url']}",
+        f"🌐 *Канал:* {lead['url']}",
         ""
     ]
     if c["phones"]:
@@ -61,10 +100,11 @@ def format_b2b_card(lead):
 
     lines.extend([
         "",
-        "📝 *Готовое КП для отправки (нажмите чтобы скопировать):*",
+        "📝 *Готовое КП (нажмите чтобы скопировать):*",
         f"`{lead['pitch']}`"
     ])
     return "\n".join(lines)
+
 
 def main():
     print("=== Запуск системы поиска и продаж DEKOR-KRD ===")
@@ -80,11 +120,14 @@ def main():
         send_telegram(msg)
         time.sleep(1.2)
 
-    # 2. Активный B2B-охотник за потребителями услуг в Краснодаре
+    # 2. Активный B2B-охотник за потребителями услуг в Краснодаре и крае
     b2b_leads = run_b2b_hunter(seen)
     for lead in b2b_leads:
         card = format_b2b_card(lead)
-        send_telegram(card)
+        photo_url = lead.get("photo") or (
+            DEFAULT_PHOTO_HORECA if "HoReCa" in lead.get("niche", "") else DEFAULT_PHOTO_FACADE
+        )
+        send_telegram_photo(photo_url, card)
         time.sleep(1.5)
 
     save_history(seen)
@@ -98,6 +141,7 @@ def main():
 
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and len(all_hot) == 0 and len(b2b_leads) == 0:
         send_telegram(f"🛠 Тестовый запуск завершен.\n{summary}")
+
 
 if __name__ == "__main__":
     main()
