@@ -185,7 +185,6 @@ def run_b2b_hunter(seen):
                     if any(s in about.lower() for s in COMPETITOR_STOP):
                         continue
 
-                    # Проверяем закрепленный или последний пост, если в описании нет контактов
                     extra_text = ""
                     if not _extract_contacts(f"{title}\n{about}")["phones"]:
                         try:
@@ -196,7 +195,12 @@ def run_b2b_hunter(seen):
 
                     contacts = _extract_contacts(f"{title}\n{about}\n{extra_text}")
 
-                    # Исключаем username самого канала из списка личных контактов
                     if username:
                         contacts["tg"] = [u for u in contacts["tg"] if u.lower() != username.lower()]
+
+                    if not contacts["phones"] and not contacts["tg"]:
+                        continue
+
+                    phone_keys = [f"b2b_phone_{p}" for p in contacts["phones"]]
+                    tg_keys = [f"b2b_tg_{u.lower()}" for u in contacts["tg"]]
 
