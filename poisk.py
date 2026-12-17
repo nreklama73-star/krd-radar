@@ -1,4 +1,5 @@
 import os
+import html
 import time
 import urllib.request
 import urllib.parse
@@ -14,6 +15,10 @@ DEFAULT_PHOTO_FACADE = "https://dekor-23.ru/images/facade-grey.jpg"
 DEFAULT_PHOTO_HORECA = "https://dekor-23.ru/images/horeca-1.jpg"
 
 
+def esc(text):
+    return html.escape(str(text or ""), quote=False)
+
+
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
         print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
@@ -22,16 +27,16 @@ def send_telegram(text):
     data = urllib.parse.urlencode({
         "chat_id": CHAT_ID,
         "text": text,
-        "parse_mode": "Markdown",
+        "parse_mode": "HTML",
         "disable_web_page_preview": True
     }).encode("utf-8")
     try:
         urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=15)
     except Exception as e:
-        print(f"Ошибка Markdown ({e}), отправляю обычным текстом")
+        print(f"Ошибка HTML ({e}), отправляю обычным текстом")
         data_plain = urllib.parse.urlencode({
             "chat_id": CHAT_ID,
-            "text": text.replace("*", "").replace("`", ""),
+            "text": text.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", ""),
             "disable_web_page_preview": True
         }).encode("utf-8")
         try:
@@ -46,12 +51,12 @@ def send_telegram_photo(photo_url, caption):
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
 
-    if len(caption) <= 1000:
+    if len(caption) <= 1020:
         data = urllib.parse.urlencode({
             "chat_id": CHAT_ID,
             "photo": photo_url,
             "caption": caption,
-            "parse_mode": "Markdown"
+            "parse_mode": "HTML"
         }).encode("utf-8")
         try:
             urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=20)
@@ -76,30 +81,30 @@ def format_b2b_card(lead):
     c = lead["contacts"]
     pitch_encoded = urllib.parse.quote(lead["pitch"])
     lines = [
-        "🎯 *НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)*",
-        f"🏢 *Компания:* {lead['title']}",
-        f"📌 *Ниша:* {lead['niche']}",
-        f"🌐 *Канал:* {lead['url']}",
+        "🎯 <b>НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)</b>",
+        f"🏢 <b>Компания:</b> {esc(lead['title'])}",
+        f"📌 <b>Ниша:</b> {esc(lead['niche'])}",
+        f"🌐 <b>Канал:</b> {esc(lead['url'])}",
         ""
     ]
     if c["phones"]:
-        lines.append("📞 *Телефон:* " + ", ".join(f"+{p}" for p in c["phones"]))
+        lines.append("📞 <b>Телефон:</b> " + ", ".join(f"+{esc(p)}" for p in c["phones"]))
     if c["wa"]:
         wa_num = c["wa"][0]
-        lines.append(f"💬 *WhatsApp (1 клик с текстом):* https://wa.me/{wa_num}?text={pitch_encoded}")
+        lines.append(f"💬 <b>WhatsApp (1 клик с текстом):</b> https://wa.me/{wa_num}?text={pitch_encoded}")
     elif c["phones"]:
         wa_num = c["phones"][0]
-        lines.append(f"💬 *WhatsApp (по номеру):* https://wa.me/{wa_num}?text={pitch_encoded}")
+        lines.append(f"💬 <b>WhatsApp (по номеру):</b> https://wa.me/{wa_num}?text={pitch_encoded}")
     if c["tg"]:
         tg_user = c["tg"][0]
-        lines.append(f"✈️ *Telegram:* https://t.me/{tg_user}")
+        lines.append(f"✈️ <b>Telegram:</b> https://t.me/{esc(tg_user)}")
     if c["emails"]:
-        lines.append("✉️ *Email:* " + ", ".join(c["emails"]))
+        lines.append("✉️ <b>Email:</b> " + ", ".join(esc(e) for e in c["emails"]))
 
     lines.extend([
         "",
-        "📝 *Готовое КП (нажмите чтобы скопировать):*",
-        f"`{lead['pitch']}`"
+        "📝 <b>Готовое КП (нажмите чтобы скопировать):</b>",
+        f"<code>{esc(lead['pitch'])}</code>"
     ])
     return "\n".join(lines)
 
@@ -113,7 +118,11 @@ def main():
     all_hot = results_tg + results_web
 
     for source, link, snippet in all_hot:
-        msg = f"🔥 *ГОРЯЧИЙ ЗАПРОС*\n{source}\n\n📝 *Текст:*\n{snippet}\n\n🔗 [Открыть источник]({link})"
+        msg = (
+            f"🔥 <b>ГОРЯЧИЙ ЗАПРОС</b>\n{esc(source)}\n\n"
+            f"📝 <b>Текст:</b>\n{esc(snippet)}\n\n"
+            f"🔗 <a href=\"{esc(link)}\">Открыть источник</a>"
+        )
         send_telegram(msg)
         time.sleep(1.2)
 
@@ -138,7 +147,7 @@ def main():
     print(summary)
 
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and len(all_hot) == 0 and len(b2b_leads) == 0:
-        send_telegram(f"🛠 Тестовый запуск завершен.\n{summary}")
+        send_telegram(f"🛠 Тестовый запуск завершен.\n{esc(summary)}")
 
 
 if __name__ == "__main__":
