@@ -1,35 +1,71 @@
 import re
 import time
 import urllib.request
+import urllib.parse
 import xml.etree.ElementTree as ET
-from analyzer import clean_text, is_relevant, detect_category
+from analyzer import clean_text, is_relevant, detect_category, get_text_fingerprint
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "ru-RU,ru;q=0.9"
+    "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5"
 }
 
+# 1. Профильные RSS-ленты заказов и фриланс-бирж (включая CNC-Club с зеркалом)
 RSS_FEEDS = [
-    ("Форум CNC-Club (Все новые темы)", "https://cnc-club.ru/forum/feed.php"),
-    ("Форум CNC-Club (Новые сообщения)", "https://cnc-club.ru/forum/feed.php?mode=posts"),
+    ("Форум CNC-Club (Все новые темы)", ["https://cnc-club.ru/forum/feed.php", "https://www.cnc-club.ru/forum/feed.php"]),
+    ("Форум CNC-Club (Новые сообщения)", ["https://cnc-club.ru/forum/feed.php?mode=posts", "https://www.cnc-club.ru/forum/feed.php?mode=posts"]),
+    ("FL.ru (Заказы: 3D, дизайн, производство)", ["https://www.fl.ru/rss/all.xml?category=3"]),
+    ("Weblancer (Все новые заказы)", ["https://www.weblancer.net/rss/projects.xml"]),
+]
+
+# 2. Живой веб-поиск свежих заявок по двум нишам (ЧПУ/фасады и посуда HoReCa)
+WEB_SEARCH_QUERIES = [
+    "заказать чпу раскрой краснодар",
+    "фрезеровка композита краснодар заказать",
+    "посуда из дерева для ресторанов заказать",
+    "доски для стейков с логотипом заказать"
 ]
 
 ATOM_NS = "{http://www.w3.org/2005/Atom}"
 
-def _fetch_text(url, timeout=15):
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read().decode("utf-8", errors="ignore")
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", raw)
 
-def _parse_rss(source_name, url, seen, found):
+def _fetch_text(url, timeout=28, retries=2):
+    last_err = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+            return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", raw)
+        except Exception as e:
+            last_err = e
+            if attempt < retries - 1:
+                time.sleep(2.5)
+    raise last_err
+
+
+def _parse_rss(source_name, urls, seen, found):
     checked = 0
+    xml_data = None
+    last_err = None
+
+    for url in urls:
+        try:
+            data = _fetch_text(url, timeout=28, retries=2)
+            if "<html" in data[:350].lower():
+                last_err = RuntimeError("сайт вернул HTML вместо RSS")
+                continue
+            xml_data = data
+            break
+        except Exception as e:
+            last_err = e
+
+    if not xml_data:
+        print(f"[Разведчик 3 - RSS] {source_name}: временно недоступен ({last_err})")
+        return 0
+
     try:
-        xml_data = _fetch_text(url)
-        if "<html" in xml_data[:300].lower():
-            print(f"[Разведчик 3 - RSS] {source_name}: сайт вернул HTML вместо RSS")
-            return 0
         root = ET.fromstring(xml_data)
         entries = root.findall(".//item") or root.findall(f".//{ATOM_NS}entry")
         for item in entries:
@@ -47,21 +83,72 @@ def _parse_rss(source_name, url, seen, found):
             )
             if not link or link in seen:
                 continue
-            checked += 1
+
             full_text = f"[{source_name}] {title}. {desc}"
+            txt_hash = get_text_fingerprint(full_text)
+            if txt_hash and txt_hash in seen:
+                seen.add(link)
+                continue
+
+            checked += 1
             if is_relevant(full_text):
                 seen.add(link)
+                if txt_hash:
+                    seen.add(txt_hash)
                 cat = detect_category(full_text)
                 found.append((f"{cat}\n📍 Источник: {source_name}", link, f"{title}\n{desc}"[:500]))
     except Exception as e:
-        print(f"[Разведчик 3 - RSS] {source_name} ошибка: {e}")
+        print(f"[Разведчик 3 - RSS] {source_name} ошибка разбора XML: {e}")
+
     return checked
+
+
+def _search_duckduckgo_rss(query, seen, found):
+    checked = 0
+    encoded_q = urllib.parse.quote(query)
+    url = f"https://html.duckduckgo.com/html/?q={encoded_q}"
+    try:
+        html_text = _fetch_text(url, timeout=20, retries=1)
+        blocks = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html_text, re.S)
+        for raw_link, raw_title, raw_snip in blocks[:8]:
+            link = urllib.parse.unquote(raw_link)
+            if "uddg=" in link:
+                m = re.search(r"uddg=([^&]+)", link)
+                if m:
+                    link = urllib.parse.unquote(m.group(1))
+            if not link.startswith("http") or link in seen:
+                continue
+
+            title = clean_text(raw_title)
+            snip = clean_text(raw_snip)
+            full_text = f"[Веб-поиск: {query}] {title}. {snip}"
+            txt_hash = get_text_fingerprint(full_text)
+            if txt_hash and txt_hash in seen:
+                seen.add(link)
+                continue
+
+            checked += 1
+            if is_relevant(full_text):
+                seen.add(link)
+                if txt_hash:
+                    seen.add(txt_hash)
+                cat = detect_category(full_text)
+                found.append((f"{cat}\n📍 Источник: Веб-поиск ({query})", link, f"{title}\n{snip}"[:500]))
+    except Exception as e:
+        print(f"[Разведчик 3 - Web] Поиск '{query}': {e}")
+    return checked
+
 
 def run_web_scout(seen):
     found = []
     total_checked = 0
-    for name, url in RSS_FEEDS:
-        total_checked += _parse_rss(name, url, seen, found)
+    for name, urls in RSS_FEEDS:
+        total_checked += _parse_rss(name, urls, seen, found)
         time.sleep(1.0)
+
+    for q in WEB_SEARCH_QUERIES:
+        total_checked += _search_duckduckgo_rss(q, seen, found)
+        time.sleep(1.5)
+
     print(f"[Разведчик 3 - Web/RSS] Проверено записей: {total_checked} | Найдено: {len(found)}")
     return found
