@@ -9,11 +9,13 @@ b2b_brand_академияпраздникакейтеринг
 b2b_brand_аринбердресторанибанкетныйзал
 b2b_brand_банкетыкейтерингв
 b2b_brand_дизайнинтерьераstyle
+b2b_brand_дизайнинтерьеравалерияроженко
 b2b_brand_дизайнинтерьеравсочибилд
 b2b_brand_домонегинаресторанбанкетныйзал
 b2b_brand_домпутешественникагостиницавгеленджике
 b2b_brand_едасумамирестораныкраснодара
 b2b_brand_кейтерингlebedev
+b2b_brand_кейтерингмята
 b2b_brand_кейтерингсириусполяна
 b2b_brand_кейтерингфуршетдомашняяеда
 b2b_brand_кондитерскаялвэндорфинтортыдесертысвадебныеторты
@@ -56,6 +58,7 @@ b2b_phone_79181194990
 b2b_phone_79181436797
 b2b_phone_79181645829
 b2b_phone_79181883060
+b2b_phone_79182419099
 b2b_phone_79186309844
 b2b_phone_79186680505
 b2b_phone_79186782827
@@ -96,6 +99,7 @@ b2b_tg_minikitina_manager
 b2b_tg_panipani_krd
 b2b_tg_pirinav79
 b2b_tg_telepenadivane
+b2b_tg_valeriyarozhenko
 b2b_tg_victoria_3009
 http://hitech-stone.ru/
 http://konstruktorprazdnikov.ru/
@@ -640,7 +644,9 @@ tg_b2b_1543386332
 tg_b2b_1546147573
 tg_b2b_1552043298
 tg_b2b_1603272828
+tg_b2b_1617767346
 tg_b2b_1633750548
+tg_b2b_1648616748
 tg_b2b_1663740744
 tg_b2b_1683659625
 tg_b2b_1695281305
