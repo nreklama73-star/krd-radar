@@ -3,9 +3,12 @@ import re
 import time
 import random
 
-PHOTO_FACADE = "https://dekor-23.ru/images/facade-grey.jpg"
-PHOTO_HORECA_COFFEE = "https://dekor-23.ru/images/horeca-1.jpg"
-PHOTO_HORECA_GRILL = "https://dekor-23.ru/images/horeca-2.jpg"
+BASE_SITE = "https:/" + "/dekor-23.ru"
+TG_BASE = "https:/" + "/t.me"
+
+PHOTO_FACADE = f"{BASE_SITE}/images/facade-grey.jpg"
+PHOTO_HORECA_COFFEE = f"{BASE_SITE}/images/horeca-1.jpg"
+PHOTO_HORECA_GRILL = f"{BASE_SITE}/images/horeca-2.jpg"
 
 HORECA_QUERIES = [
     "скоро открытие кофейня краснодар", "открытие ресторана краснодар", "новая кофейня краснодар",
@@ -79,7 +82,7 @@ def _build_horeca_pitch(title, query):
             f"• Изделия из ясеня — от 3 400 до 6 800 ₽ (оптовые скидки от 10 и 30 шт.)\n"
             f"• Брендирование: глубокая ЧПУ- или лазерная гравировка логотипа «{brand}»\n"
             f"• Изготовление нестандартных форм под вашу подачу\n\n"
-            f"Каталог и оптовый прайс: https://dekor-23.ru"
+            f"Каталог и оптовый прайс: {BASE_SITE}/horeca.html\n"
             f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
         )
         return text, PHOTO_HORECA_COFFEE
@@ -90,7 +93,7 @@ def _build_horeca_pitch(title, query):
         f"из массива кавказского ясеня (пропитка пищевым маслом и воском) — стейк-доски с кровостоком и соусником, платтер-подносы для шашлыка и гриля, поворотные менажницы.\n\n"
         f"• Сервировочные доски и подносы — от 3 400 до 6 800 ₽ (оптовые скидки от 10 и 30 шт.)\n"
         f"• Нанесение логотипа «{brand}» и адаптация размеров под ваше меню\n\n"
-        f"Каталог и оптовый прайс: https://dekor-23.ru"
+        f"Каталог и оптовый прайс: {BASE_SITE}/horeca.html\n"
         f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
     )
     return text, PHOTO_HORECA_GRILL
@@ -105,7 +108,7 @@ def _build_classic_pitch(title, query):
             f"бра и часы из акрилового камня с термовакуумной формовкой, дизайнерские зеркала и мебель.\n\n"
             f"• ЧПУ-раскрой листовых материалов (АКП, МДФ, фанера, акрил, камень) — от 40 ₽ / пог. м\n"
             f"• Индивидуальная адаптация размеров и отделки под ваш проект\n\n"
-            f"Портфолио и прайс: https://dekor-23.ru"
+            f"Портфолио и прайс: {BASE_SITE}/#cnc-facade\n"
             f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
         )
         return text, PHOTO_FACADE
@@ -116,7 +119,7 @@ def _build_classic_pitch(title, query):
         f"а также выполняем ЧПУ-раскрой и V-пазовку композита (45–50 ₽ / пог. м).\n\n"
         f"• 3D-фасады и входные группы под ключ — от 12 000 ₽ / м²\n"
         f"• Раскрой по чертежам DXF/CDR из нашего или вашего материала\n\n"
-        f"Примеры работ и расчёт: https://dekor-23.ru"
+        f"Примеры работ и расчёт: {BASE_SITE}/#cnc-facade\n"
         f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
     )
     return text, PHOTO_FACADE
@@ -202,5 +205,3 @@ def run_b2b_hunter(seen):
                         continue
 
                     phone_keys = [f"b2b_phone_{p}" for p in contacts["phones"]]
-                    tg_keys = [f"b2b_tg_{u.lower()}" for u in contacts["tg"]]
-
