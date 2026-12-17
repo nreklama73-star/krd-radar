@@ -1,8 +1,11 @@
-import os, re, time, random
+import os
+import re
+import time
+import random
 
-PHOTO_FACADE = "https://dekor-23.ru"
-PHOTO_HORECA_COFFEE = "https://dekor-23.ru"
-PHOTO_HORECA_GRILL = "https://dekor-23.ru"
+PHOTO_FACADE = "https://dekor-23.ru/images/facade-grey.jpg"
+PHOTO_HORECA_COFFEE = "https://dekor-23.ru/images/horeca-1.jpg"
+PHOTO_HORECA_GRILL = "https://dekor-23.ru/images/horeca-2.jpg"
 
 HORECA_QUERIES = [
     "скоро открытие кофейня краснодар", "открытие ресторана краснодар", "новая кофейня краснодар",
@@ -31,6 +34,7 @@ COMPETITOR_STOP = [
 
 MAX_LEADS_PER_RUN = 5
 
+
 def _extract_contacts(text):
     phones = []
     for p in re.findall(r"(?:\+7|8)[\s\-\(]*\d{3}[\s\-\)]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}", text):
@@ -47,10 +51,12 @@ def _extract_contacts(text):
           if u.lower() not in ["share", "joinchat", "s", "addstickers", "gmail", "mail", "yandex", "bot"] and not u.lower().endswith("bot")]
     return {"phones": phones[:2], "tg": tg[:2], "wa": wa[:2], "emails": []}
 
+
 def _clean_brand_name(title):
     cleaned = re.sub(r"\b(краснодар|крд|krd|23|сочи|адлер|красная поляна|геленджик|анапа|новороссийск|туапсе|официальный канал|чат|группа)\b", "", title, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s+", " ", re.sub(r"[|•—\-]+", " ", cleaned)).strip(" \"'«»")
     return cleaned if len(cleaned) >= 3 else title.strip()
+
 
 def _build_horeca_pitch(title, query):
     brand = _clean_brand_name(title)
@@ -62,7 +68,7 @@ def _build_horeca_pitch(title, query):
             f"• Изделия из ясеня — от 3 400 до 6 800 ₽ (оптовые скидки от 10 и 30 шт.)\n"
             f"• Брендирование: глубокая ЧПУ- или лазерная гравировка логотипа «{brand}»\n"
             f"• Изготовление нестандартных форм под вашу подачу\n\n"
-            f"Каталог и оптовый прайс: https://dekor-23.ru"
+            f"Каталог и оптовый прайс: https://dekor-23.ru/horeca.html\n"
             f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
         )
         return text, PHOTO_HORECA_COFFEE
@@ -73,10 +79,11 @@ def _build_horeca_pitch(title, query):
         f"из массива кавказского ясеня (пропитка пищевым маслом и воском) — стейк-доски с кровостоком и соусником, платтер-подносы для шашлыка и гриля, поворотные менажницы.\n\n"
         f"• Сервировочные доски и подносы — от 3 400 до 6 800 ₽ (оптовые скидки от 10 и 30 шт.)\n"
         f"• Нанесение логотипа «{brand}» и адаптация размеров под ваше меню\n\n"
-        f"Каталог и оптовый прайс: https://dekor-23.ru"
+        f"Каталог и оптовый прайс: https://dekor-23.ru/horeca.html\n"
         f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
     )
     return text, PHOTO_HORECA_GRILL
+
 
 def _build_classic_pitch(title, query):
     brand = _clean_brand_name(title)
@@ -87,7 +94,7 @@ def _build_classic_pitch(title, query):
             f"бра и часы из акрилового камня с термовакуумной формовкой, дизайнерские зеркала и мебель.\n\n"
             f"• ЧПУ-раскрой листовых материалов (АКП, МДФ, фанера, акрил, камень) — от 40 ₽ / пог. м\n"
             f"• Индивидуальная адаптация размеров и отделки под ваш проект\n\n"
-            f"Портфолио и прайс: https://dekor-23.ru"
+            f"Портфолио и прайс: https://dekor-23.ru/#cnc-facade\n"
             f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
         )
         return text, PHOTO_FACADE
@@ -98,10 +105,11 @@ def _build_classic_pitch(title, query):
         f"а также выполняем ЧПУ-раскрой и V-пазовку композита (45–50 ₽ / пог. м).\n\n"
         f"• 3D-фасады и входные группы под ключ — от 12 000 ₽ / м²\n"
         f"• Раскрой по чертежам DXF/CDR из нашего или вашего материала\n\n"
-        f"Примеры работ и расчёт: https://dekor-23.ru"
+        f"Примеры работ и расчёт: https://dekor-23.ru/#cnc-facade\n"
         f"WhatsApp / Telegram: +7 (927) 117-92-01, +7 (937) 225-74-78"
     )
     return text, PHOTO_FACADE
+
 
 def run_b2b_hunter(seen):
     print("=== Запуск B2B-Охотника (HoReCa Краснодар + Побережье DEKOR-KRD) ===")
@@ -161,7 +169,7 @@ def run_b2b_hunter(seen):
 
                     leads.append({
                         "title": title,
-                        "url": f"https://t.me{username}" if username else f"https://t.me{str(ch.id).replace('-100', '')}/1",
+                        "url": f"https://t.me/{username}" if username else f"https://t.me/c/{str(ch.id).replace('-100', '')}/1",
                         "niche": f"🍽 HoReCa / Посуда с логотипом ({q})" if is_horeca else f"🏢 Потенциальный заказчик ({q})",
                         "contacts": contacts,
                         "pitch": pitch_text,
@@ -172,3 +180,4 @@ def run_b2b_hunter(seen):
     except Exception as e:
         print(f"[B2B-Охотник] Ошибка: {e}")
     print(f"[B2B-Охотник] Найдено заведений и заказчиков с открытыми контактами: {len(leads)}")
+    return leads

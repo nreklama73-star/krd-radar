@@ -10,8 +10,8 @@ from scout_4_b2b_hunter import run_b2b_hunter
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or ""
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or ""
 
-DEFAULT_PHOTO_FACADE = "https://dekor-23.ru"
-DEFAULT_PHOTO_HORECA = "https://dekor-23.ru"
+DEFAULT_PHOTO_FACADE = "https://dekor-23.ru/images/facade-grey.jpg"
+DEFAULT_PHOTO_HORECA = "https://dekor-23.ru/images/horeca-1.jpg"
 
 
 def send_telegram(text):
@@ -46,7 +46,6 @@ def send_telegram_photo(photo_url, caption):
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
 
-    # Если подпись укладывается в лимит Telegram (1024 символа), шлём одним постом с фото
     if len(caption) <= 1000:
         data = urllib.parse.urlencode({
             "chat_id": CHAT_ID,
@@ -58,9 +57,8 @@ def send_telegram_photo(photo_url, caption):
             urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=20)
             return
         except Exception as e:
-            print(f"Ошибка sendPhoto с подписью ({e}), пробую отправить фото и текст раздельно")
+            print(f"Ошибка sendPhoto с подписью ({e}), отправляю фото и текст раздельно")
 
-    # Запасной вариант: сначала фото, затем полный текст карточки
     try:
         data_photo = urllib.parse.urlencode({
             "chat_id": CHAT_ID,
@@ -78,7 +76,7 @@ def format_b2b_card(lead):
     c = lead["contacts"]
     pitch_encoded = urllib.parse.quote(lead["pitch"])
     lines = [
-        f"🎯 *НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)*",
+        "🎯 *НОВЫЙ ПОТЕНЦИАЛЬНЫЙ КЛИЕНТ (B2B)*",
         f"🏢 *Компания:* {lead['title']}",
         f"📌 *Ниша:* {lead['niche']}",
         f"🌐 *Канал:* {lead['url']}",
@@ -110,7 +108,6 @@ def main():
     print("=== Запуск системы поиска и продаж DEKOR-KRD ===")
     seen = load_history()
 
-    # 1. Горячие входящие запросы из Telegram и форумов
     results_tg = run_tg_scout(seen)
     results_web = run_web_scout(seen)
     all_hot = results_tg + results_web
@@ -120,7 +117,6 @@ def main():
         send_telegram(msg)
         time.sleep(1.2)
 
-    # 2. Активный B2B-охотник за потребителями услуг в Краснодаре и крае
     b2b_leads = run_b2b_hunter(seen)
     for lead in b2b_leads:
         card = format_b2b_card(lead)
