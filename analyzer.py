@@ -67,7 +67,6 @@ _AI_CACHE, _GENAI_CLIENT, _REJECTED_SAMPLES, _MODEL_CHAIN = {}, None, [], []
 _LAST_AI_CALL_TS, _AI_CALLS_COUNT, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN = 0.0, 0, 0, False
 _SUMMARY_PRINTED = False
 
-
 def get_text_fingerprint(text: str) -> str:
     cleaned = re.sub(r"\[Источник:[^\]]+\]", "", text)
     cleaned = re.sub(r"https?://\S+|@\w+", "", cleaned.lower())
@@ -77,11 +76,9 @@ def get_text_fingerprint(text: str) -> str:
     digest = hashlib.md5(cleaned[:300].encode("utf-8")).hexdigest()[:16]
     return f"txt_hash_{digest}"
 
-
 def _is_horeca_request(text: str) -> bool:
     t = text.lower()
     return any(kw in t for kw in HORECA_KEYWORDS)
-
 
 def _get_client_and_models():
     global _GENAI_CLIENT, _MODEL_CHAIN
@@ -95,21 +92,21 @@ def _get_client_and_models():
             for m in _GENAI_CLIENT.models.list():
                 name = getattr(m, "name", "").replace("models/", "")
                 if "gemini" in name and "flash" in name and "image" not in name and "audio" not in name:
-                    available.append(name)
+                    if not name.startswith("gemini-2.5"):
+                        available.append(name)
 
             preferred = (
-                "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
-                "gemini-3.5-flash",
                 "gemini-3.5-flash-lite",
+                "gemini-3.5-flash",
                 "gemini-3.1-flash-lite",
+                "gemini-3-flash-preview",
             )
             chain = [p for p in preferred if p in available]
             for a in available:
                 if a not in chain:
                     chain.append(a)
             if not chain:
-                chain = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+                chain = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 
             _MODEL_CHAIN = chain[:4]
             print(f"[ИИ-Анализатор] Цепочка моделей: {' -> '.join(_MODEL_CHAIN)} | Лимит вызовов: {MAX_AI_CALLS_PER_RUN}")
@@ -117,13 +114,11 @@ def _get_client_and_models():
             print(f"[ИИ-Анализатор] Ошибка инициализации: {e}")
     return _GENAI_CLIENT, _MODEL_CHAIN
 
-
 def load_history(filename=HISTORY_FILE):
     if not os.path.exists(filename):
         return set()
     with open(filename, "r", encoding="utf-8") as f:
         return set(line.strip() for line in f if line.strip())
-
 
 def save_history(seen, filename=HISTORY_FILE):
     global _SUMMARY_PRINTED
@@ -138,12 +133,10 @@ def save_history(seen, filename=HISTORY_FILE):
             for s in _REJECTED_SAMPLES[:5]:
                 print(f"  - {s}")
 
-
 def clean_text(raw):
     t = re.sub(r"<[^>]+>", " ", str(raw))
     t = t.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&#39;", "'")
     return re.sub(r"\s+", " ", t).strip()
-
 
 def _passes_prefilter(text: str) -> bool:
     t = text.lower()
@@ -154,7 +147,6 @@ def _passes_prefilter(text: str) -> bool:
     if not any(th in t for th in TOPIC_HINTS):
         return False
     return any(sig in t for sig in CONVERSATIONAL_SIGNALS)
-
 
 def ask_gemini(text):
     global _LAST_AI_CALL_TS, _AI_CALLS_COUNT, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN
@@ -178,7 +170,7 @@ def ask_gemini(text):
         "Оцени сообщение. ОДОБРЯЙ (is_lead: true) ТОЛЬКО если автор ИЩЕТ исполнителя/производство, чтобы ЗАКАЗАТЬ раскрой, 3D-фасад, ЧПУ-резку, вывеску или партию деревянной посуды/досок/подносов.\n"
         "СТРОГО ОТКЛОНЯЙ (is_lead: false): рекламу цехов/конкурентов, вакансии, поиск разнорабочих, операторов ЧПУ, монтажников, грузчиков, продажу б/у вещей, новости.\n"
         "Ответ СТРОГО JSON:\n"
-        '{"is_lead": true/false, "category": "Заказ: ЧПУ/Фасады или Заказ: Посуда HoReCa", "reply": "вежливое КП 2-3 предложения с ценами DEKOR-KRD и призывом прислать макет/ТЗ"}\n\n'
+        '{"is_lead": true/false, "category": "Заказ: ЧПУ/Фасады или Заказ: Посуда HoReCa", "reply": "вежливое КП 2-3 предложения с ценами DEKOR-KRD, ссылкой https://dekor-23.ru и призывом прислать макет/ТЗ"}\n\n'
         f"Текст:\n{text[:750]}"
     )
 
@@ -198,6 +190,8 @@ def ask_gemini(text):
         except Exception as e:
             last_err = e
             err_str = str(e)
+            if "404" in err_str or "NOT_FOUND" in err_str:
+                continue
             if "503" in err_str or "UNAVAILABLE" in err_str or "429" in err_str:
                 time.sleep(1.5)
                 continue
@@ -208,7 +202,6 @@ def ask_gemini(text):
     if _AI_FAIL_STREAK >= 4:
         _AI_DISABLED_FOR_RUN = True
     return None
-
 
 def is_relevant(text: str) -> bool:
     if not _passes_prefilter(text):
@@ -221,7 +214,6 @@ def is_relevant(text: str) -> bool:
         return False
     return False
 
-
 def detect_category(text: str) -> str:
     ai_res = _AI_CACHE.get(text)
     if ai_res and ai_res.get("category"):
@@ -230,7 +222,6 @@ def detect_category(text: str) -> str:
         return "🍽 Запрос: Посуда из дерева / HoReCa"
     return "⚡ Запрос: ЧПУ-раскрой / 3D-фасады"
 
-
 def is_safe_for_auto_reply(text: str) -> bool:
     ai_res = _AI_CACHE.get(text)
     if not ai_res or ai_res.get("is_lead") is not True:
@@ -238,18 +229,20 @@ def is_safe_for_auto_reply(text: str) -> bool:
     reply = (ai_res.get("reply") or "").strip()
     return len(reply) >= 30
 
-
 def get_clean_pitch(text: str) -> str:
     ai_res = _AI_CACHE.get(text)
     if ai_res and ai_res.get("reply"):
-        return ai_res["reply"].strip()
+        r = ai_res["reply"].strip()
+        if "dekor-23.ru" not in r.lower():
+            r += " Подробнее: https://dekor-23.ru"
+        return r
     if _is_horeca_request(text):
         return (
             "Здравствуйте! Мастерская DEKOR-KRD (Краснодар): изготавливаем на ЧПУ сервировочную посуду из массива ясеня "
             "(стейк-доски, шашлычные подносы, менажницы, от 3 400 до 6 800 ₽, скидки от 10 и 30 шт.) с пропиткой маслом и воском и гравировкой вашего логотипа. "
-            "Примеры работ: dekor-23.ru — подскажем по срокам и тиражу!"
+            "Примеры работ: https://dekor-23.ru/horeca.html — подскажем по срокам и тиражу!"
         )
     return (
         "Здравствуйте! Цех DEKOR-KRD в Краснодаре: ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ (от 40 ₽/м.п.), акрила, фанеры и МДФ "
-        "на столе 2000×4000 мм, 3D-фасады под ключ (от 12 000 ₽/м²). Пришлите макет или размеры на dekor-23.ru — посчитаем за 15 минут!"
+        "на столе 2000×4000 мм, 3D-фасады под ключ (от 12 000 ₽/м²). Пришлите макет или размеры на https://dekor-23.ru/#cnc-facade — посчитаем за 15 минут!"
     )

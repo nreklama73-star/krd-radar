@@ -9,18 +9,17 @@ from scout_1_tg import run_tg_scout
 from scout_2_vk import run_vk_scout
 from scout_3_web import run_web_scout
 from scout_4_b2b_hunter import run_b2b_hunter
-from scout_5_tenders import run_tender_scout
+
+try:
+    from scout_5_tenders import run_tender_scout
+except ImportError:
+    run_tender_scout = None
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TG_BOT_TOKEN") or ""
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get("TG_CHAT_ID") or ""
 
-DEFAULT_PHOTO_FACADE = "https://dekor-23.ru/wp-content/uploads/2023/10/fasad-3d.jpg"
-DEFAULT_PHOTO_HORECA = "https://dekor-23.ru/wp-content/uploads/2023/10/doska-yasen.jpg"
-
-
 def esc(text):
     return html.escape(str(text or ""), quote=False)
-
 
 def _post_tg(method, payload, timeout=15):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
@@ -33,7 +32,6 @@ def _post_tg(method, payload, timeout=15):
         return False, f"{e} | Ответ TG: {err_body}"
     except Exception as e:
         return False, str(e)
-
 
 def _split_text(text, max_len=3900):
     if len(text) <= max_len:
@@ -49,7 +47,6 @@ def _split_text(text, max_len=3900):
         chunks.append(text[:split_at])
         text = text[split_at:].lstrip("\n")
     return chunks
-
 
 def send_telegram(text):
     if not BOT_TOKEN or not CHAT_ID:
@@ -76,39 +73,12 @@ def send_telegram(text):
                 print(f"Ошибка отправки в Telegram: {err2}")
         time.sleep(0.4)
 
-
-def send_telegram_photo(photo_url, caption):
-    if not BOT_TOKEN or not CHAT_ID:
-        print("Внимание: не заданы BOT_TOKEN или CHAT_ID")
-        return
-
-    if len(caption) <= 1020:
-        ok, err = _post_tg("sendPhoto", {
-            "chat_id": CHAT_ID,
-            "photo": photo_url,
-            "caption": caption,
-            "parse_mode": "HTML"
-        }, timeout=20)
-        if ok:
-            return
-        print(f"Ошибка sendPhoto с подписью ({err}), отправляю фото и текст раздельно")
-
-    ok_photo, err_photo = _post_tg("sendPhoto", {
-        "chat_id": CHAT_ID,
-        "photo": photo_url
-    }, timeout=20)
-    if not ok_photo:
-        print(f"Не удалось отправить фото ({err_photo})")
-    else:
-        time.sleep(0.5)
-
-    send_telegram(caption)
-
-
 def format_b2b_card(lead):
     c = lead["contacts"]
-    short_pitch = lead["pitch"][:450]
-    pitch_encoded = urllib.parse.quote(short_pitch)
+    pitch_text = lead["pitch"]
+    if "dekor-23.ru" not in pitch_text.lower():
+        pitch_text += "\nСайт: https://dekor-23.ru"
+    pitch_encoded = urllib.parse.quote(pitch_text)
     lines = [
         "🎯 <b>ЖИВОЙ B2B-КЛИЕНТ (ПРОВЕРЕННЫЙ КОНТАКТ)</b>",
         f"🏢 <b>Компания:</b> {esc(lead['title'])}",
@@ -128,10 +98,9 @@ def format_b2b_card(lead):
     lines.extend([
         "",
         "📝 <b>Текст КП (нажмите, чтобы скопировать):</b>",
-        f"<code>{esc(lead['pitch'])}</code>"
+        f"<code>{esc(pitch_text)}</code>"
     ])
     return "\n".join(lines)
-
 
 def main():
     print("=== Запуск системы поиска клиентов DEKOR-KRD ===")
@@ -140,7 +109,7 @@ def main():
     results_tg = run_tg_scout(seen) or []
     results_vk = run_vk_scout(seen) or []
     results_web = run_web_scout(seen) or []
-    results_tenders = run_tender_scout(seen) or []
+    results_tenders = run_tender_scout(seen) if run_tender_scout else []
     all_hot = results_tg + results_vk + results_web + results_tenders
 
     for source, link, snippet in all_hot:
@@ -157,11 +126,8 @@ def main():
     b2b_leads = run_b2b_hunter(seen) or []
     for lead in b2b_leads:
         card = format_b2b_card(lead)
-        photo_url = lead.get("photo") or (
-            DEFAULT_PHOTO_HORECA if "HoReCa" in lead.get("niche", "") else DEFAULT_PHOTO_FACADE
-        )
-        send_telegram_photo(photo_url, card)
-        time.sleep(1.5)
+        send_telegram(card)
+        time.sleep(1.2)
 
     save_history(seen)
 
@@ -174,7 +140,6 @@ def main():
 
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and len(all_hot) == 0 and len(b2b_leads) == 0:
         send_telegram(f"🛠 Тестовый запуск завершен.\n{esc(summary)}")
-
 
 if __name__ == "__main__":
     main()
