@@ -4,6 +4,7 @@ b2b_brand_avenueавенюдизайнинтерьера
 b2b_brand_gelenhomeотдыхрестораныжильё
 b2b_brand_lucianoотель5звездв
 b2b_brand_mякновыйресторан
+b2b_brand_yukointeriorдизайнинтерьера
 b2b_brand_академияпраздникакейтеринг
 b2b_brand_аринбердресторанибанкетныйзал
 b2b_brand_банкетыкейтерингв
@@ -58,6 +59,7 @@ b2b_phone_79888889933
 b2b_phone_79892781188
 b2b_phone_79897771422
 b2b_phone_79898302460
+b2b_phone_79910778905
 b2b_phone_79996577008
 http://hitech-stone.ru/
 http://konstruktorprazdnikov.ru/
@@ -604,6 +606,7 @@ tg_b2b_1683659625
 tg_b2b_1695281305
 tg_b2b_1701985595
 tg_b2b_1703858301
+tg_b2b_1707224002
 tg_b2b_1741660932
 tg_b2b_1750052806
 tg_b2b_1763299799
