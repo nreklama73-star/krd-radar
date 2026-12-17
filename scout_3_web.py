@@ -11,12 +11,13 @@ HEADERS = {
     "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5"
 }
 
-# 1. Профильные RSS-ленты заказов и фриланс-бирж (включая CNC-Club с зеркалом)
+# 1. Профильные RSS-ленты заказов и фриланс-бирж (рабочие источники)
 RSS_FEEDS = [
     ("Форум CNC-Club (Все новые темы)", ["https://cnc-club.ru/forum/feed.php", "https://www.cnc-club.ru/forum/feed.php"]),
     ("Форум CNC-Club (Новые сообщения)", ["https://cnc-club.ru/forum/feed.php?mode=posts", "https://www.cnc-club.ru/forum/feed.php?mode=posts"]),
-    ("FL.ru (Заказы: 3D, дизайн, производство)", ["https://www.fl.ru/rss/all.xml?category=3"]),
-    ("Weblancer (Все новые заказы)", ["https://www.weblancer.net/rss/projects.xml"]),
+    ("FL.ru (Заказы: Дизайн, 3D, интерьеры)", ["https://www.fl.ru/rss/all.xml?category=3"]),
+    ("FL.ru (Заказы: Архитектура и инжиниринг)", ["https://www.fl.ru/rss/all.xml?category=14"]),
+    ("Freelance.ru (Все новые заказы)", ["https://freelance.ru/rss/projects.xml"]),
 ]
 
 # 2. Живой веб-поиск свежих заявок по двум нишам (ЧПУ/фасады и посуда HoReCa)
@@ -109,7 +110,11 @@ def _search_duckduckgo_rss(query, seen, found):
     url = f"https://html.duckduckgo.com/html/?q={encoded_q}"
     try:
         html_text = _fetch_text(url, timeout=20, retries=1)
-        blocks = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html_text, re.S)
+        blocks = re.findall(
+            r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]+class="result__snippet"[^>]*>(.*?)</a>',
+            html_text,
+            re.S
+        )
         for raw_link, raw_title, raw_snip in blocks[:8]:
             link = urllib.parse.unquote(raw_link)
             if "uddg=" in link:

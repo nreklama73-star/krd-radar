@@ -62,7 +62,7 @@ CONVERSATIONAL_SIGNALS = [
     "расчет", "расчёт", "подрядчик", "субподряд", "партию", "оптом", "тираж"
 ]
 
-_AI_CACHE, _GENAI_CLIENT, _REJECTED_SAMPLES, _ACTIVE_MODEL = {}, None, [], None
+_AI_CACHE, _GENAI_CLIENT, _REJECTED_SAMPLES, _MODEL_CHAIN = {}, None, [], []
 _LAST_AI_CALL_TS, _AI_CALLS_COUNT, _AI_FAIL_STREAK, _AI_DISABLED_FOR_RUN = 0.0, 0, 0, False
 _SUMMARY_PRINTED = False
 
@@ -83,10 +83,10 @@ def _is_horeca_request(text: str) -> bool:
     return any(kw in t for kw in HORECA_KEYWORDS)
 
 
-def _get_client_and_model():
-    global _GENAI_CLIENT, _ACTIVE_MODEL
+def _get_client_and_models():
+    global _GENAI_CLIENT, _MODEL_CHAIN
     if not GEMINI_API_KEY:
-        return None, None
+        return None, []
     if _GENAI_CLIENT is None:
         try:
             from google import genai
@@ -96,16 +96,27 @@ def _get_client_and_model():
                 name = getattr(m, "name", "").replace("models/", "")
                 if "gemini" in name and "flash" in name and "image" not in name and "audio" not in name:
                     available.append(name)
-            for pref in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"):
-                if pref in available:
-                    _ACTIVE_MODEL = pref
-                    break
-            if not _ACTIVE_MODEL and available:
-                _ACTIVE_MODEL = available[0]
-            print(f"[ИИ-Анализатор] Модель: {_ACTIVE_MODEL} | Лимит вызовов за цикл: {MAX_AI_CALLS_PER_RUN}")
+
+            # Приоритет: сначала стабильная gemini-2.5-flash, затем резервные модели
+            preferred = (
+                "gemini-2.5-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-3.5-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+            )
+            chain = [p for p in preferred if p in available]
+            for a in available:
+                if a not in chain:
+                    chain.append(a)
+            if not chain:
+                chain = ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
+            _MODEL_CHAIN = chain[:4]
+            print(f"[ИИ-Анализатор] Цепочка моделей: {' -> '.join(_MODEL_CHAIN)} | Лимит вызовов: {MAX_AI_CALLS_PER_RUN}")
         except Exception as e:
             print(f"[ИИ-Анализатор] Ошибка инициализации: {e}")
-    return _GENAI_CLIENT, _ACTIVE_MODEL
+    return _GENAI_CLIENT, _MODEL_CHAIN
 
 
 def load_history(filename=HISTORY_FILE):
@@ -131,7 +142,7 @@ def save_history(seen, filename=HISTORY_FILE):
 
 def clean_text(raw):
     t = re.sub(r"<[^>]+>", " ", str(raw))
-    t = t.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("'", "'")
+    t = t.replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&#39;", "'")
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -168,39 +179,52 @@ def ask_gemini(text):
         return _AI_CACHE[text]
     if _AI_DISABLED_FOR_RUN or _AI_CALLS_COUNT >= MAX_AI_CALLS_PER_RUN:
         return None
-    client, model_name = _get_client_and_model()
-    if not client or not model_name:
+    client, models = _get_client_and_models()
+    if not client or not models:
         return None
+
     elapsed = time.time() - _LAST_AI_CALL_TS
-    if elapsed < 4.5:
-        time.sleep(4.5 - elapsed)
+    if elapsed < 3.5:
+        time.sleep(3.5 - elapsed)
+
     prompt = (
         "Ты — B2B-менеджер ЧПУ-производства «DEKOR-KRD» в Краснодаре.\n"
         "Наши ДВА главных направления:\n"
-        "1) ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ, акрила, фанеры, МДФ, массива (поле 2000×4000 мм), 3D-фасады (от 12 000 ₽/м²).\n"
-        "2) Сервировочная посуда из массива ясеня для ресторанов, кафе и баров (стейк-доски, шашлычные подносы, менажницы, 3 400–6 800 ₽, гравировка логотипа).\n\n"
+        "1) ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ (от 40 ₽/м.п.), акрила, фанеры, МДФ, массива (поле 2000×4000 мм), 3D-фасады (от 12 000 ₽/м²).\n"
+        "2) Сервировочная посуда из массива ясеня для ресторанов, кафе и баров (стейк-доски, шашлычные подносы, менажницы, от 2 100 до 7 500 ₽, скидки от 10 и 30 шт., гравировка логотипа).\n\n"
         "Оцени сообщение. ОДОБРЯЙ (is_lead: true) ТОЛЬКО если автор ИЩЕТ исполнителя/производство, чтобы ЗАКАЗАТЬ раскрой, 3D-фасад, ЧПУ-резку или партию деревянной посуды/досок/подносов.\n"
         "СТРОГО ОТКЛОНЯЙ (is_lead: false): любые вакансии, поиск разнорабочих, операторов ЧПУ, монтажников, грузчиков, барахолки с продажей б/у вещей, рекламу конкурентов, новости.\n"
         "Ответ СТРОГО JSON:\n"
         '{"is_lead": true/false, "category": "Заказ: ЧПУ/Фасады или Заказ: Посуда HoReCa", "reply": "вежливое КП 2-3 предложения с ценами DEKOR-KRD и призывом прислать макет/ТЗ"}\n\n'
         f"Текст:\n{text[:750]}"
     )
-    try:
-        _LAST_AI_CALL_TS = time.time()
-        _AI_CALLS_COUNT += 1
-        resp = client.models.generate_content(model=model_name, contents=prompt)
-        ans = (resp.text or "").strip().replace("```json", "").replace("```", "").strip()
-        m = re.search(r"\{.*\}", ans, re.DOTALL)
-        parsed = json.loads(m.group(0) if m else ans)
-        _AI_CACHE[text] = parsed
-        _AI_FAIL_STREAK = 0
-        return parsed
-    except Exception as e:
-        _AI_FAIL_STREAK += 1
-        print(f"[ИИ-Анализатор] Ошибка Gemini ({_AI_FAIL_STREAK}): {e}")
-        if _AI_FAIL_STREAK >= 3:
-            _AI_DISABLED_FOR_RUN = True
-        return None
+
+    _LAST_AI_CALL_TS = time.time()
+    _AI_CALLS_COUNT += 1
+
+    last_err = None
+    for model_name in models:
+        try:
+            resp = client.models.generate_content(model=model_name, contents=prompt)
+            ans = (resp.text or "").strip().replace("```json", "").replace("```", "").strip()
+            m = re.search(r"\{.*\}", ans, re.DOTALL)
+            parsed = json.loads(m.group(0) if m else ans)
+            _AI_CACHE[text] = parsed
+            _AI_FAIL_STREAK = 0
+            return parsed
+        except Exception as e:
+            last_err = e
+            err_str = str(e)
+            if "503" in err_str or "UNAVAILABLE" in err_str or "429" in err_str:
+                time.sleep(1.5)
+                continue
+            break
+
+    _AI_FAIL_STREAK += 1
+    print(f"[ИИ-Анализатор] Ошибка Gemini ({_AI_FAIL_STREAK}): {last_err}")
+    if _AI_FAIL_STREAK >= 4:
+        _AI_DISABLED_FOR_RUN = True
+    return None
 
 
 def is_relevant(text: str) -> bool:
@@ -242,10 +266,10 @@ def get_clean_pitch(text: str) -> str:
     if _is_horeca_request(text):
         return (
             "Здравствуйте! Мастерская DEKOR-KRD (Краснодар): изготавливаем на ЧПУ сервировочную посуду из массива ясеня "
-            "(стейк-доски, шашлычные подносы, менажницы, 3 400–6 800 ₽) с пропиткой маслом и воском и гравировкой вашего логотипа. "
+            "(стейк-доски, шашлычные подносы, менажницы, от 2 100 до 7 500 ₽, скидки от 10 и 30 шт.) с пропиткой маслом и воском и гравировкой вашего логотипа. "
             "Примеры работ: https://dekor-23.ru/horeca.html — подскажем по срокам и тиражу!"
         )
     return (
-        "Здравствуйте! Цех DEKOR-KRD в Краснодаре: ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ, акрила, фанеры и МДФ "
+        "Здравствуйте! Цех DEKOR-KRD в Краснодаре: ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ (от 40 ₽/м.п.), акрила, фанеры и МДФ "
         "на столе 2000×4000 мм, 3D-фасады под ключ (от 12 000 ₽/м²). Пришлите макет или размеры на https://dekor-23.ru/#cnc-facade — посчитаем за 15 минут!"
     )
