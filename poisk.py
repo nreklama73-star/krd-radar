@@ -108,8 +108,8 @@ def main():
     print("=== Запуск системы поиска и продаж DEKOR-KRD ===")
     seen = load_history()
 
-    results_tg = run_tg_scout(seen)
-    results_web = run_web_scout(seen)
+    results_tg = run_tg_scout(seen) or []
+    results_web = run_web_scout(seen) or []
     all_hot = results_tg + results_web
 
     for source, link, snippet in all_hot:
@@ -117,7 +117,9 @@ def main():
         send_telegram(msg)
         time.sleep(1.2)
 
-    b2b_leads = run_b2b_hunter(seen)
+    save_history(seen)
+
+    b2b_leads = run_b2b_hunter(seen) or []
     for lead in b2b_leads:
         card = format_b2b_card(lead)
         photo_url = lead.get("photo") or (
