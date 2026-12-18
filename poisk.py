@@ -16,18 +16,31 @@ try:
 except Exception:
     run_tenders_scout = None
 
-BOT_TOKEN = (os.environ.get("BOT_TOKEN") or "").strip()
-CHAT_ID = (os.environ.get("CHAT_ID") or "").strip()
+BOT_TOKEN = (
+    os.environ.get("TG_BOT_TOKEN")
+    or os.environ.get("BOT_TOKEN")
+    or os.environ.get("TELEGRAM_BOT_TOKEN")
+    or ""
+).strip()
+
+CHAT_ID = (
+    os.environ.get("TG_CHAT_ID")
+    or os.environ.get("CHAT_ID")
+    or os.environ.get("TELEGRAM_CHAT_ID")
+    or ""
+).strip()
+
 TG_API_ID = (os.environ.get("TG_API_ID") or "").strip()
 TG_API_HASH = (os.environ.get("TG_API_HASH") or "").strip()
 TG_SESSION = (os.environ.get("TG_SESSION") or "").strip()
 
 def send_tg_report(text: str, parse_mode: str = ""):
     if not BOT_TOKEN or not CHAT_ID:
-        print("[Отправка TG] Не заданы BOT_TOKEN или CHAT_ID.")
-        return
+        print(f"[Отправка TG] Не заданы токен или чат (BOT_TOKEN={bool(BOT_TOKEN)}, CHAT_ID={bool(CHAT_ID)}).")
+        return False
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     chunks = [text[i:i + 3900] for i in range(0, len(text), 3900)]
+    ok = False
     for chunk in chunks:
         payload = {
             "chat_id": CHAT_ID,
@@ -40,16 +53,19 @@ def send_tg_report(text: str, parse_mode: str = ""):
         try:
             req = urllib.request.Request(url, data=data)
             urllib.request.urlopen(req, timeout=15).read()
+            ok = True
         except Exception as e:
             if parse_mode:
                 try:
                     payload.pop("parse_mode", None)
                     data_plain = urllib.parse.urlencode(payload).encode("utf-8")
                     urllib.request.urlopen(urllib.request.Request(url, data=data_plain), timeout=15).read()
+                    ok = True
                 except Exception as e2:
                     print(f"[Отправка TG] Ошибка отправки: {e2}")
             else:
                 print(f"[Отправка TG] Ошибка отправки: {e}")
+    return ok
 
 async def _call_scout(func, seen, client):
     params = list(inspect.signature(func).parameters.keys())
