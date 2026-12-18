@@ -1,47 +1,51 @@
-name: run-radar
+name: DEKOR-KRD Client Radar
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
+
+concurrency:
+  group: krd-radar-session-lock
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  radar:
+  run-radar:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
+      - name: Получение кода репозитория
         uses: actions/checkout@v4
+        with:
+          ref: main
 
-      - name: Set up Python
+      - name: Настройка Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
-        run: pip install telethon google-genai
+      - name: Установка библиотек (Telethon, Google GenAI, Requests, PySocks)
+        run: |
+          pip install --upgrade pip
+          pip install telethon google-genai requests pysocks
 
-      - name: Run python poisk.py
+      - name: Запуск поискового радара
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          VK_TOKEN: ${{ secrets.VK_TOKEN }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_SESSION: ${{ secrets.TG_SESSION }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
 
-      - name: Commit updated history
+      - name: Сохранение базы просмотренных постов и контактов
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
-          touch history.txt replied_users.txt
-          git add history.txt replied_users.txt
-          if ! git diff --quiet || ! git diff --staged --quiet; then
-            git commit -m "Update history and replied users"
-            git pull --rebase origin main
-            git push
-          fi
+          git config --global user.name "DEKOR-KRD Radar Bot"
+          git config --global user.email "bot@dekor-krd.local"
+          git add history.txt replied_users.txt b2b_contacts.txt
+          git diff --quiet && git diff-staged --quiet || (git commit -m "Обновление базы радара [skip ci]" && git push)
