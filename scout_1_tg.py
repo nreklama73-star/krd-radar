@@ -1,219 +1,160 @@
-import os
-import time
-import random
-from datetime import datetime, timedelta, timezone
-from analyzer import (
-    clean_text,
-    is_relevant,
-    detect_category,
-    is_safe_for_auto_reply,
-    get_clean_pitch,
-    get_text_fingerprint,
-    load_history,
-    save_history,
-)
+import asyncio
+from telethon.tl.functions.messages import SearchGlobalRequest
+from telethon.tl.types import InputMessagesFilterEmpty
+from telethon.errors import FloodWaitError, ChatWriteForbiddenError, UserBannedInChannelError, AuthKeyDuplicatedError
+from analyzer import is_relevant_lead, generate_auto_reply, detect_category, clean_text, get_text_fingerprint
 
-MAX_AGE_HOURS = 72
-AUTO_SEND_ENABLED = True
-MAX_AUTO_REPLIES_PER_RUN = 3
-REPLIED_USERS_FILE = "replied_users.txt"
-
-ALLOWED_CHANNEL_KEYWORDS = [
-    "чпу", "cnc", "реклам", "макет", "posm", "фасад", "строй", "дизайн",
-    "подряд", "мебел", "краснодар", "кубан", "юг", "сочи", "новоросс", "анапа",
-    "вывеск", "наружк", "коммерц", "ресторан", "общепит", "horeca", "хорека", "шеф", "снабжен"
+TG_CHANNELS = [
+    "krd_reklama", "reklama_krasnodar", "krasnodar_reklama",
+    "stroika_krd", "stroiteli_krasnodar", "remont_krd", "otdelka_krasnodar",
+    "rabota_krasnodar", "podrabotka_krd", "uslugi_krasnodar",
+    "baraholka_krd", "obyavleniya_krasnodar", "krd_chat", "krasnodar_chat",
+    "mebel_krasnodar", "mebel_krd", "design_krd", "dizayn_krasnodar",
+    "horeca_krd", "restoratory_krd", "obshchepit_krasnodar",
+    "svarka_krd", "metalloobrabotka_krd", "fasady_krd", "cnc_russia", "chpu_rus"
 ]
 
-BAD_CHAT_KEYWORDS = [
-    "барахолк", "объявлен", "ваканс", "работа", "подработк", "разнорабоч",
-    "чп краснодар", "новости", "сводк", "дтп", "афиша", "знакомств"
+TG_SEARCH_QUERIES = [
+    "фрезеровка краснодар",
+    "раскрой композита краснодар",
+    "фасадные кассеты краснодар",
+    "посуда для ресторана краснодар",
+    "доски для подачи логотип",
+    "мебель на заказ краснодар чпу",
+    "резка фанеры краснодар",
+    "акриловый камень фрезеровка",
+    "изготовление вывесок краснодар",
+    "подарки военнослужащим латунь",
 ]
 
-GLOBAL_TG_QUERIES = [
-    "кто режет пвх", "кто режет акрил", "кто режет фанеру", "кто режет композит", "кто режет акп",
-    "фрезеровка краснодар", "раскрой краснодар", "раскрой композита", "фрезеровка акп", "пазовка акп",
-    "фасадные кассеты", "вывеска краснодар", "объемные буквы краснодар",
-    "раскрой фанеры краснодар", "резка акрила краснодар", "оргстекло краснодар", "вентфасад краснодар",
-    "чпу краснодар", "услуги чпу краснодар",
-    "доски для подачи краснодар", "доски для стейков", "шашлычный поднос",
-    "блюдо для шашлыка", "посуда из дерева для ресторанов", "деревянная посуда краснодар",
-    "менажницы на заказ", "подносы из дерева на заказ", "доски с логотипом", "посуда horeca"
-]
-
-DISCOVERY_TERMS = [
-    "рекламщики юга", "наружная реклама краснодар", "наружная реклама чат",
-    "рекламное производство", "чпу фрезеровка чат", "мебельщики краснодар",
-    "дизайнеры краснодар", "фасадчики краснодар", "строители краснодар",
-    "снабженцы краснодар", "застройщики краснодар",
-    "рестораторы краснодар", "общепит краснодар", "шеф повара краснодар", "horeca юг"
-]
+AUTO_REPLY_ENABLED = True
+MAX_AUTO_REPLIES_PER_RUN = 2
 
 
-def run_tg_scout(seen):
-    api_id = os.environ.get("TG_API_ID") or ""
-    api_hash = os.environ.get("TG_API_HASH") or ""
-    session_str = (os.environ.get("TG_SESSION") or "").strip()
-    found, replied_users = [], load_history(REPLIED_USERS_FILE)
-    auto_sent_count, checked_count, total_msgs_scanned = 0, 0, 0
-    min_dt = datetime.now(timezone.utc) - timedelta(hours=MAX_AGE_HOURS)
-    tg_base = "https://t.me"
-    checked_ids = set()
+async def run_tg_scout(client, seen, replied_users, notify_callback=None):
+    found = []
+    auto_replies_sent = 0
+    checked_messages = 0
+    active_sources = 0
 
-    if not (api_id and api_hash and session_str):
-        print("[Разведчик 1 - TG] Внимание: не заданы секреты TG_API_ID / TG_API_HASH / TG_SESSION")
-        return found
-
-    from telethon.sync import TelegramClient
-    from telethon.sessions import StringSession
-    from telethon.tl.types import User
-    from telethon.tl.functions.contacts import SearchRequest
-    from telethon.tl.functions.channels import GetFullChannelRequest
-
-    def process_message(client, msg, source_title, entity, username=None, me_id=None):
-        nonlocal auto_sent_count, total_msgs_scanned
-        if not msg or not getattr(msg, "text", None) or not getattr(msg, "date", None) or msg.date < min_dt:
-            return
-        if isinstance(entity, User) or getattr(entity, "bot", False):
-            return
-        if any(bad in source_title.lower() for bad in BAD_CHAT_KEYWORDS):
-            return
-
-        sender = getattr(msg, "sender", None)
-        if sender and (getattr(sender, "bot", False) or (me_id and getattr(sender, "id", None) == me_id)):
-            return
-
-        total_msgs_scanned += 1
-        link = f"{tg_base}/{username}/{msg.id}" if username else f"{tg_base}/c/{str(entity.id).replace('-100', '')}/{msg.id}"
-        if link in seen:
-            return
-
-        cleaned = clean_text(msg.text)
-        txt_hash = get_text_fingerprint(cleaned)
-        if txt_hash and txt_hash in seen:
-            seen.add(link)
-            return
-
-        context_text = f"[Источник: {source_title}] {cleaned}"
-        if is_relevant(context_text):
-            seen.add(link)
-            if txt_hash:
-                seen.add(txt_hash)
-
-            cat = detect_category(context_text)
-            is_person = isinstance(sender, User) and not getattr(sender, "bot", False)
-            sender_id = str(sender.id) if is_person else ""
-            sender_un = getattr(sender, "username", None) if is_person else None
-            sender_info = f" | Автор: @{sender_un}" if sender_un else ""
-            auto_status = ""
-
-            if (
-                AUTO_SEND_ENABLED
-                and auto_sent_count < MAX_AUTO_REPLIES_PER_RUN
-                and is_person
-                and sender_id
-                and sender_id not in replied_users
-                and is_safe_for_auto_reply(context_text)
-            ):
-                try:
-                    client.send_message(sender, get_clean_pitch(context_text))
-                    replied_users.add(sender_id)
-                    auto_sent_count += 1
-                    auto_status = "\n✅ *АВТОПИЛОТ: Предложение отправлено клиенту в личку!*"
-                    time.sleep(random.uniform(12.0, 20.0))
-                except Exception as send_err:
-                    auto_status = f"\n⚠️ *Автоответ не отправлен:* {send_err}"
-
-            found.append((f"{cat}{auto_status}\n📍 Источник: {source_title}{sender_info}", link, cleaned[:500]))
-
-    try:
-        with TelegramClient(StringSession(session_str), int(api_id), api_hash) as client:
-            me_id = getattr(client.get_me(), "id", None)
-            for dialog in client.iter_dialogs(limit=400):
-                title = dialog.name or ""
-                title_low = title.lower()
-                if any(bad in title_low for bad in BAD_CHAT_KEYWORDS):
+    for channel in TG_CHANNELS:
+        try:
+            entity = await client.get_entity(channel)
+            active_sources += 1
+            async for msg in client.iter_messages(entity, limit=25):
+                if not msg or not msg.text:
                     continue
-                entity = dialog.entity
-                if isinstance(entity, User) or getattr(entity, "bot", False):
+                checked_messages += 1
+
+                msg_id = f"tg_{channel}_{msg.id}"
+                if msg_id in seen:
                     continue
-                username = getattr(entity, "username", None)
-                if dialog.is_group and entity.id not in checked_ids:
-                    checked_ids.add(entity.id)
-                    checked_count += 1
-                    try:
-                        for msg in client.iter_messages(entity, limit=200):
-                            if msg.date and msg.date < min_dt:
+
+                text = clean_text(msg.text)
+                txt_hash = get_text_fingerprint(text)
+                if txt_hash and txt_hash in seen:
+                    seen.add(msg_id)
+                    continue
+
+                seen.add(msg_id)
+                if txt_hash:
+                    seen.add(txt_hash)
+
+                if not is_relevant_lead(text, source_name=f"TG @{channel}"):
+                    continue
+
+                link = f"https://t.me/{channel}/{msg.id}"
+                category = detect_category(text)
+                reply_status = ""
+
+                if AUTO_REPLY_ENABLED and auto_replies_sent < MAX_AUTO_REPLIES_PER_RUN and msg.sender_id:
+                    sender_key = f"tg_user_{msg.sender_id}"
+                    if sender_key not in replied_users and msg.sender_id > 0:
+                        reply_text = generate_auto_reply(text, category)
+                        if reply_text:
+                            try:
+                                await client.send_message(msg.sender_id, reply_text)
+                                replied_users.add(sender_key)
+                                auto_replies_sent += 1
+                                reply_status = "\n✅ АВТООТВЕТ ОТПРАВЛЕН В ЛС"
+                                await asyncio.sleep(4)
+                            except (ChatWriteForbiddenError, UserBannedInChannelError):
+                                reply_status = "\n⚠️ ЛС закрыты для автоответа"
+                            except FloodWaitError as fw:
+                                print(f"[TG] FloodWait {fw.seconds}с при автоответе")
                                 break
-                            process_message(client, msg, title, entity, username, me_id)
-                    except BaseException:
-                        pass
-                elif dialog.is_channel and any(kw in title_low for kw in ALLOWED_CHANNEL_KEYWORDS):
-                    if entity.id not in checked_ids:
-                        checked_ids.add(entity.id)
-                        checked_count += 1
-                        try:
-                            for msg in client.iter_messages(entity, limit=100):
-                                if msg.date and msg.date < min_dt:
-                                    break
-                                process_message(client, msg, title, entity, username, me_id)
-                        except BaseException:
-                            pass
-                        try:
-                            full = client(GetFullChannelRequest(channel=entity))
-                            linked_id = getattr(full.full_chat, "linked_chat_id", None)
-                            if linked_id and linked_id not in checked_ids:
-                                checked_ids.add(linked_id)
-                                checked_count += 1
-                                disc = client.get_entity(linked_id)
-                                for msg in client.iter_messages(disc, limit=150):
-                                    if msg.date and msg.date < min_dt:
-                                        break
-                                    process_message(client, msg, f"Комментарии: {title}", disc, getattr(disc, "username", None), me_id)
-                        except BaseException:
-                            pass
+                            except Exception as e:
+                                reply_status = f"\n⚠️ Ошибка автоответа: {e}"
 
-            for d_term in DISCOVERY_TERMS:
-                try:
-                    res = client(SearchRequest(q=d_term, limit=15))
-                    for chat in getattr(res, "chats", []):
-                        chat_title = getattr(chat, "title", d_term)
-                        if chat.id in checked_ids or not getattr(chat, "megagroup", False):
-                            continue
-                        if any(bad in chat_title.lower() for bad in BAD_CHAT_KEYWORDS):
-                            continue
-                        checked_ids.add(chat.id)
-                        checked_count += 1
-                        try:
-                            for msg in client.iter_messages(chat, limit=120):
-                                if msg.date and msg.date < min_dt:
-                                    break
-                                process_message(client, msg, f"Открытый чат: {chat_title}", chat, getattr(chat, "username", None), me_id)
-                        except BaseException:
-                            continue
-                        time.sleep(1.5)
-                except BaseException as e:
-                    print(f"[Разведчик 1 - TG Discovery] Поиск '{d_term}': {type(e).__name__}")
+                found.append((
+                    f"{category}{reply_status}\n📍 Источник: Telegram @{channel}",
+                    link,
+                    text[:500]
+                ))
 
-            for query in GLOBAL_TG_QUERIES:
-                try:
-                    for msg in client.iter_messages(None, search=query, limit=35):
-                        if msg.date and msg.date < min_dt:
-                            continue
-                        chat = msg.chat
-                        if not chat or isinstance(chat, User) or getattr(chat, "bot", False):
-                            continue
-                        chat_title = getattr(chat, "title", None) or getattr(chat, "username", "Поиск TG")
-                        if any(bad in chat_title.lower() for bad in BAD_CHAT_KEYWORDS):
-                            continue
-                        process_message(client, msg, f"Поиск TG ({chat_title})", chat, getattr(chat, "username", None), me_id)
-                    time.sleep(1.2)
-                except BaseException as e:
-                    print(f"[Разведчик 1 - TG Global] Таймаут/пауза по '{query}' ({type(e).__name__}), идём дальше")
-                    time.sleep(2.0)
+            await asyncio.sleep(0.5)
+        except AuthKeyDuplicatedError:
+            print("[Разведчик 1 - TG] Сессия аннулирована Telegram (AuthKeyDuplicatedError).")
+            return found
+        except FloodWaitError as fw:
+            print(f"[Разведчик 1 - TG] FloodWait {fw.seconds}с — пауза в опросе каналов.")
+            break
+        except Exception:
+            continue
+
+    for query in TG_SEARCH_QUERIES:
+        try:
+            result = await client(SearchGlobalRequest(
+                q=query,
+                filter=InputMessagesFilterEmpty(),
+                min_date=None,
+                max_date=None,
+                offset_rate=0,
+                offset_peer=await client.get_input_entity("me"),
+                offset_id=0,
+                limit=15
+            ))
+            for msg in getattr(result, "messages", []):
+                if not getattr(msg, "message", None):
                     continue
-    except BaseException as e:
-        print(f"[Разведчик 1 - TG] Остановка сессии Telethon ({type(e).__name__}): {e}")
+                checked_messages += 1
+                peer_id = getattr(msg.peer_id, "channel_id", None) or getattr(msg.peer_id, "chat_id", None) or "dm"
+                msg_id = f"tg_glob_{peer_id}_{msg.id}"
+                if msg_id in seen:
+                    continue
 
-    save_history(replied_users, REPLIED_USERS_FILE)
-    print(f"[Разведчик 1 - TG] Площадок: {checked_count} | Прочитано сообщений: {total_msgs_scanned} | Найдено: {len(found)} | Автоответов: {auto_sent_count}")
+                text = clean_text(msg.message)
+                txt_hash = get_text_fingerprint(text)
+                if txt_hash and txt_hash in seen:
+                    seen.add(msg_id)
+                    continue
+
+                seen.add(msg_id)
+                if txt_hash:
+                    seen.add(txt_hash)
+
+                if not is_relevant_lead(text, source_name=f"TG Глобальный поиск ({query})"):
+                    continue
+
+                link = f"https://t.me/c/{peer_id}/{msg.id}" if peer_id != "dm" else "Личные сообщения TG"
+                category = detect_category(text)
+                found.append((
+                    f"{category}\n📍 Источник: TG Глобальный поиск («{query}»)",
+                    link,
+                    text[:500]
+                ))
+            await asyncio.sleep(1.5)
+        except AuthKeyDuplicatedError:
+            print("[Разведчик 1 - TG] Сессия аннулирована Telegram (AuthKeyDuplicatedError).")
+            break
+        except FloodWaitError as fw:
+            print(f"[Разведчик 1 - TG] FloodWait {fw.seconds}с на глобальном поиске.")
+            break
+        except Exception:
+            continue
+
+    print(
+        f"[Разведчик 1 - TG] Площадок: {active_sources} | "
+        f"Прочитано сообщений: {checked_messages} | Найдено: {len(found)} | Автоответов: {auto_replies_sent}"
+    )
     return found

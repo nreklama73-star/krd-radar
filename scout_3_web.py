@@ -1,23 +1,18 @@
 import re
 import time
-import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
-from analyzer import clean_text, is_relevant, detect_category, get_text_fingerprint
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5"
-}
+from analyzer import is_relevant_lead, detect_category, clean_text, get_text_fingerprint
+from proxy_helper import fetch_with_fallback
 
 RSS_FEEDS = [
-    ("Форум CNC-Club (Все новые темы)", ["https://cnc-club.ru/forum/feed.php", "https://www.cnc-club.ru/forum/feed.php"]),
-    ("Форум CNC-Club (Новые сообщения)", ["https://cnc-club.ru/forum/feed.php?mode=posts", "https://www.cnc-club.ru/forum/feed.php?mode=posts"]),
-    ("FL.ru (Заказы: Архитектура и инжиниринг)", ["https://www.fl.ru/rss/all.xml?category=14"]),
+    ("Форум CNC-Club (Все новые темы)", "https://cnc-club.ru/forum/feed.php?mode=topics", True),
+    ("Форум CNC-Club (Новые сообщения)", "https://cnc-club.ru/forum/feed.php", True),
+    ("FL.ru (Заказы: Архитектура и инжиниринг)", "https://www.fl.ru/rss/all.xml?category=14", True),
+    ("Форум Мастерград (Строительство и ремонт)", "https://mastergrad.com/forums/rss/", True),
 ]
 
-WEB_SEARCH_QUERIES = [
+WEB_QUERIES = [
     '"ищу" "фрезеровка" краснодар',
     '"нужен раскрой" фанеры OR пвх OR композита краснодар',
     '"кто режет" OR "где вырезать" фанеру OR акрил краснодар',
@@ -28,132 +23,177 @@ WEB_SEARCH_QUERIES = [
     'site:mastergrad.com краснодар чпу OR фрезеровка OR фасад',
 ]
 
-ATOM_NS = "{http://www.w3.org/2005/Atom}"
+PUBLIC_TG_WEB_CHANNELS = [
+    "krd_reklama", "reklama_krasnodar", "stroika_krd",
+    "remont_krd", "mebel_krasnodar", "horeca_krd", "fasady_krd"
+]
 
 
-def _fetch_text(url, timeout=25, retries=2):
-    last_err = None
-    for attempt in range(retries):
-        try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read().decode("utf-8", errors="ignore")
-            return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", raw)
-        except Exception as e:
-            last_err = e
-            if attempt < retries - 1:
-                time.sleep(2.0)
-    raise last_err
-
-
-def _parse_rss(source_name, urls, seen, found):
+def _parse_rss(feed_name, feed_url, seen, use_proxy_first=True):
+    results = []
     checked = 0
-    xml_data = None
-    last_err = None
-
-    for url in urls:
-        try:
-            data = _fetch_text(url, timeout=25, retries=2)
-            if "<html" in data[:350].lower():
-                last_err = RuntimeError("сайт вернул HTML вместо RSS")
-                continue
-            xml_data = data
-            break
-        except Exception as e:
-            last_err = e
-
-    if not xml_data:
-        print(f"[Разведчик 3 - RSS] {source_name}: временно недоступен ({last_err})")
-        return 0
+    try:
+        xml_data = fetch_with_fallback(feed_url, timeout=8, use_proxy_first=use_proxy_first)
+    except Exception as e:
+        print(f"[Разведчик 3 - RSS] {feed_name}: недоступен ({e})")
+        return results, checked
 
     try:
         root = ET.fromstring(xml_data)
-        entries = root.findall(".//item") or root.findall(f".//{ATOM_NS}entry")
-        for item in entries:
-            title = clean_text(item.findtext("title") or item.findtext(f"{ATOM_NS}title") or "")
-            link = (item.findtext("link") or "").strip()
-            if not link:
-                link_el = item.find(f"{ATOM_NS}link")
-                if link_el is not None:
-                    link = link_el.attrib.get("href", "").strip()
-            desc = clean_text(
-                item.findtext("description")
-                or item.findtext(f"{ATOM_NS}summary")
-                or item.findtext(f"{ATOM_NS}content")
-                or ""
-            )
-            if not link or link in seen:
-                continue
+    except ET.ParseError:
+        return results, checked
 
-            full_text = f"[{source_name}] {title}. {desc}"
-            txt_hash = get_text_fingerprint(full_text)
-            if txt_hash and txt_hash in seen:
-                seen.add(link)
-                continue
+    items = root.findall(".//item")
+    if not items:
+        ns = {"atom": "http://www.w3.org/2005/Atom"}
+        items = root.findall(".//atom:entry", ns)
 
-            checked += 1
-            if is_relevant(full_text):
-                seen.add(link)
-                if txt_hash:
-                    seen.add(txt_hash)
-                cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: {source_name}", link, f"{title}\n{desc}"[:500]))
-    except Exception as e:
-        print(f"[Разведчик 3 - RSS] {source_name} ошибка разбора XML: {e}")
+    for item in items[:25]:
+        title_el = item.find("title")
+        link_el = item.find("link")
+        desc_el = item.find("description")
 
-    return checked
+        if title_el is None:
+            title_el = item.find("{http://www.w3.org/2005/Atom}title")
+        if link_el is None:
+            link_el = item.find("{http://www.w3.org/2005/Atom}link")
+        if desc_el is None:
+            desc_el = item.find("{http://www.w3.org/2005/Atom}content")
+
+        title = clean_text(title_el.text) if (title_el is not None and title_el.text) else ""
+        desc = clean_text(desc_el.text) if (desc_el is not None and desc_el.text) else ""
+        link = ""
+        if link_el is not None:
+            link = (link_el.text or link_el.attrib.get("href", "")).strip()
+
+        if not link or link in seen:
+            continue
+
+        full_text = f"{title}. {desc}".strip()
+        txt_hash = get_text_fingerprint(full_text)
+        if txt_hash and txt_hash in seen:
+            seen.add(link)
+            continue
+
+        checked += 1
+        seen.add(link)
+        if txt_hash:
+            seen.add(txt_hash)
+
+        if is_relevant_lead(full_text, source_name=feed_name):
+            cat = detect_category(full_text)
+            results.append((f"{cat}\n📍 Источник: {feed_name}", link, full_text[:500]))
+
+    return results, checked
 
 
-def _search_duckduckgo_fresh(query, seen, found):
+def _search_duckduckgo_html(query, seen):
+    results = []
     checked = 0
     encoded_q = urllib.parse.quote(query)
-    url = f"https://html.duckduckgo.com/html/?q={encoded_q}&df=w"
+    url = f"https://html.duckduckgo.com/html/?q={encoded_q}&kl=ru-ru"
+
     try:
-        html_text = _fetch_text(url, timeout=20, retries=1)
-        blocks = re.findall(
-            r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]+class="result__snippet"[^>]*>(.*?)</a>',
+        html_text = fetch_with_fallback(url, timeout=8, use_proxy_first=False)
+    except Exception as e:
+        print(f"[Разведчик 3 - Web] Поиск '{query}': недоступен ({e})")
+        return results, checked
+
+    blocks = re.findall(
+        r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?'
+        r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>',
+        html_text,
+        re.S
+    )
+
+    for raw_link, raw_title, raw_snippet in blocks[:10]:
+        link = raw_link
+        if "uddg=" in link:
+            m = re.search(r"uddg=([^&]+)", link)
+            if m:
+                link = urllib.parse.unquote(m.group(1))
+
+        if not link.startswith("http") or link in seen:
+            continue
+
+        title = clean_text(raw_title)
+        snippet = clean_text(raw_snippet)
+        full_text = f"{title}. {snippet}".strip()
+        txt_hash = get_text_fingerprint(full_text)
+        if txt_hash and txt_hash in seen:
+            seen.add(link)
+            continue
+
+        checked += 1
+        seen.add(link)
+        if txt_hash:
+            seen.add(txt_hash)
+
+        if is_relevant_lead(full_text, source_name="Веб-поиск РФ"):
+            cat = detect_category(full_text)
+            results.append((f"{cat}\n📍 Источник: Веб-поиск", link, full_text[:500]))
+
+    return results, checked
+
+
+def _scan_public_tg_web(seen):
+    results = []
+    checked = 0
+    for ch in PUBLIC_TG_WEB_CHANNELS:
+        url = f"https://t.me/s/{ch}"
+        try:
+            html_text = fetch_with_fallback(url, timeout=7, use_proxy_first=False)
+        except Exception:
+            continue
+
+        posts = re.findall(
+            r'data-post="([^"]+)"[^>]*>.*?<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>',
             html_text,
             re.S
         )
-        for raw_link, raw_title, raw_snip in blocks[:8]:
-            link = urllib.parse.unquote(raw_link)
-            if "uddg=" in link:
-                m = re.search(r"uddg=([^&]+)", link)
-                if m:
-                    link = urllib.parse.unquote(m.group(1))
-            if not link.startswith("http") or link in seen:
+        for post_ref, raw_msg in posts[-15:]:
+            link = f"https://t.me/{post_ref}"
+            msg_key = f"tg_web_{post_ref}"
+            if msg_key in seen or link in seen:
                 continue
 
-            title = clean_text(raw_title)
-            snip = clean_text(raw_snip)
-            full_text = f"[Веб-поиск: {query}] {title}. {snip}"
-            txt_hash = get_text_fingerprint(full_text)
+            text = clean_text(raw_msg)
+            txt_hash = get_text_fingerprint(text)
             if txt_hash and txt_hash in seen:
-                seen.add(link)
+                seen.add(msg_key)
                 continue
 
             checked += 1
-            if is_relevant(full_text):
-                seen.add(link)
-                if txt_hash:
-                    seen.add(txt_hash)
-                cat = detect_category(full_text)
-                found.append((f"{cat}\n📍 Источник: Свежий веб-поиск", link, f"{title}\n{snip}"[:500]))
-    except Exception as e:
-        print(f"[Разведчик 3 - Web] Поиск '{query}': {e}")
-    return checked
+            seen.add(msg_key)
+            if txt_hash:
+                seen.add(txt_hash)
+
+            if is_relevant_lead(text, source_name=f"TG Web @{ch}"):
+                cat = detect_category(text)
+                results.append((f"{cat}\n📍 Источник: Telegram (веб) @{ch}", link, text[:500]))
+        time.sleep(0.4)
+    return results, checked
 
 
 def run_web_scout(seen):
-    found = []
+    all_found = []
     total_checked = 0
-    for name, urls in RSS_FEEDS:
-        total_checked += _parse_rss(name, urls, seen, found)
-        time.sleep(1.0)
 
-    for q in WEB_SEARCH_QUERIES:
-        total_checked += _search_duckduckgo_fresh(q, seen, found)
-        time.sleep(1.5)
+    for feed_name, feed_url, use_proxy in RSS_FEEDS:
+        items, cnt = _parse_rss(feed_name, feed_url, seen, use_proxy_first=use_proxy)
+        all_found.extend(items)
+        total_checked += cnt
+        time.sleep(0.5)
 
-    print(f"[Разведчик 3 - Web/RSS] Проверено записей: {total_checked} | Найдено: {len(found)}")
-    return found
+    for q in WEB_QUERIES:
+        items, cnt = _search_duckduckgo_html(q, seen)
+        all_found.extend(items)
+        total_checked += cnt
+        time.sleep(0.8)
+
+    tg_web_items, tg_web_cnt = _scan_public_tg_web(seen)
+    all_found.extend(tg_web_items)
+    total_checked += tg_web_cnt
+
+    print(f"[Разведчик 3 - Web/RSS] Проверено записей: {total_checked} | Найдено: {len(all_found)}")
+    return all_found
