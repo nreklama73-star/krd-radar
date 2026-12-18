@@ -40,7 +40,7 @@ jobs:
           VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
 
-      - name: Save history and discovered sources
+      - name: Save history and discovered sources    
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
