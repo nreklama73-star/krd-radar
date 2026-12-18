@@ -35,15 +35,19 @@ jobs:
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_SESSION: ${{ secrets.TG_SESSION }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
 
       - name: Save history and discovered sources
         run: |
-          rm -rf __pycache__
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
+          rm -rf __pycache__
           git add -A
-          git diff --staged --quiet || (git commit -m "Update radar state" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update radar state" && git push)
