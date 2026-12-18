@@ -11,7 +11,7 @@ except ImportError:
 
 HISTORY_FILE = "history.txt"
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
-MAX_AI_CALLS_PER_RUN = 18
+MAX_AI_CALLS_PER_RUN = 25
 
 QUICK_STOP = list(set([
     "#реклама", "о рекламодателе", "erid=", "erid:", "ya.cc/t/", "refcode=", "ranvik",
@@ -29,6 +29,20 @@ QUICK_STOP = list(set([
     "продаю", "продам", "зажигалку", "покрасить", "разгрузить", "сдам ", "сниму ",
     "наше производство", "собственное производство", "услуги фрезеровки", "выполним раскрой"
 ] + HARD_STOP_WORDS))
+
+FOREIGN_CITIES = [
+    "москв", "мск", "спб", "питер", "санкт-петербург", "красноярск", "новосибирск",
+    "екатеринбург", "екб", "казан", "нижний новгород", "челябинск", "самар",
+    "омск", "ростов-на-дону", "уфа", "перм", "воронеж", "волгоград",
+    "тюмен", "иркутск", "хабаровск", "владивосток", "минск", "алматы", "астана"
+]
+
+LOCAL_REGIONS = [
+    "краснодар", "крд", "кубан", "адыге", "яблоновск", "энем", "новой адыге",
+    "сочи", "адлер", "новороссийск", "анап", "геленджик", "армавир", "туапсе",
+    "ейск", "кропоткин", "славянск-на-кубани", "тимашевск", "белореченск",
+    "горячий ключ", "крымск", "темрюк", "динск", "северск"
+]
 
 HORECA_KEYWORDS = [
     "стейк-доск", "доски для стейк", "доски для подач", "доска для подач",
@@ -56,7 +70,8 @@ TOPIC_HINTS = CNC_KEYWORDS + HORECA_KEYWORDS
 CONVERSATIONAL_SIGNALS = [
     "ищу", "ищем", "нужен", "нужна", "нужно", "нужны", "необходимо",
     "подскажите", "посоветуйте", "кто режет", "кто делает", "кто занимается",
-    "где заказать", "где вырезать", "где раскроить", "почем", "почём",
+    "кто вырежет", "кто отфрезерует", "кто раскроит", "кто изготовит",
+    "где заказать", "где вырезать", "где раскроить", "почем", "почём", "сколько стоит",
     "срочно", "выручайте", "макет", "dxf", "cdr", "dwg", "м.п",
     "заказать", "изготовить", "вырезать", "раскроить", "фрезернуть",
     "отфрезеровать", "порезать", "выгравировать", "просчитать",
@@ -123,7 +138,7 @@ def load_history(filename=HISTORY_FILE):
 def save_history(seen, filename=HISTORY_FILE):
     global _SUMMARY_PRINTED
     with open(filename, "w", encoding="utf-8") as f:
-        for item in sorted(list(seen))[-6000:]:
+        for item in sorted(list(seen))[-8000:]:
             f.write(item + "\n")
     if not _SUMMARY_PRINTED:
         _SUMMARY_PRINTED = True
@@ -140,10 +155,16 @@ def clean_text(raw):
 
 def _passes_prefilter(text: str) -> bool:
     t = text.lower()
-    if len(t) < 20 or len(t) > 2000:
+    if len(t) < 18 or len(t) > 2200:
         return False
     if any(sw in t for sw in QUICK_STOP):
         return False
+    is_horeca = _is_horeca_request(t)
+    if not is_horeca:
+        has_foreign = any(fc in t for fc in FOREIGN_CITIES)
+        has_local = any(lr in t for lr in LOCAL_REGIONS)
+        if has_foreign and not has_local:
+            return False
     if not any(th in t for th in TOPIC_HINTS):
         return False
     return any(sig in t for sig in CONVERSATIONAL_SIGNALS)
@@ -159,19 +180,19 @@ def ask_gemini(text):
         return None
 
     elapsed = time.time() - _LAST_AI_CALL_TS
-    if elapsed < 3.0:
-        time.sleep(3.0 - elapsed)
+    if elapsed < 2.2:
+        time.sleep(2.2 - elapsed)
 
     prompt = (
         "Ты — строгий B2B-менеджер ЧПУ-производства «DEKOR-KRD» в Краснодаре.\n"
         "Наши ДВА главных направления:\n"
-        "1) ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ (от 40 ₽/м.п.), акрила, фанеры, МДФ, массива (поле 2000×4000 мм), 3D-фасады (от 12 000 ₽/м²).\n"
-        "2) Сервировочная посуда из массива ясеня для ресторанов, кафе и баров (стейк-доски, шашлычные подносы, менажницы, от 3 400 до 6 800 ₽, скидки от 10 и 30 шт., гравировка логотипа).\n\n"
+        "1) ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ (от 40 ₽/м.п.), акрила, фанеры, МДФ, массива (поле 2000×4000 мм), 3D-фасады (от 12 000 ₽/м²) — Краснодар, край, ЮФО.\n"
+        "2) Сервировочная посуда из массива ясеня для ресторанов, кафе и баров (стейк-доски, шашлычные подносы, менажницы, от 3 400 до 6 800 ₽, скидки от 10 и 30 шт., гравировка логотипа) — доставка по РФ.\n\n"
         "Оцени сообщение. ОДОБРЯЙ (is_lead: true) ТОЛЬКО если автор ИЩЕТ исполнителя/производство, чтобы ЗАКАЗАТЬ раскрой, 3D-фасад, ЧПУ-резку, вывеску или партию деревянной посуды/досок/подносов.\n"
-        "СТРОГО ОТКЛОНЯЙ (is_lead: false): рекламу цехов/конкурентов, вакансии, поиск разнорабочих, операторов ЧПУ, монтажников, грузчиков, продажу б/у вещей, новости.\n"
+        "СТРОГО ОТКЛОНЯЙ (is_lead: false): рекламу цехов/конкурентов, вакансии, поиск сотрудников, продажу б/у вещей, новости, чужие города (Москва, СПб, Красноярск и др.) для услуг резки.\n"
         "Ответ СТРОГО JSON:\n"
         '{"is_lead": true/false, "category": "Заказ: ЧПУ/Фасады или Заказ: Посуда HoReCa", "reply": "вежливое КП 2-3 предложения с ценами DEKOR-KRD, ссылкой https://dekor-23.ru и призывом прислать макет/ТЗ"}\n\n'
-        f"Текст:\n{text[:750]}"
+        f"Текст:\n{text[:800]}"
     )
 
     _LAST_AI_CALL_TS = time.time()
@@ -214,6 +235,9 @@ def is_relevant(text: str) -> bool:
         return False
     return False
 
+def is_relevant_lead(text: str) -> bool:
+    return is_relevant(text)
+
 def detect_category(text: str) -> str:
     ai_res = _AI_CACHE.get(text)
     if ai_res and ai_res.get("category"):
@@ -246,3 +270,6 @@ def get_clean_pitch(text: str) -> str:
         "Здравствуйте! Цех DEKOR-KRD в Краснодаре: ЧПУ-раскрой и V-пазовка АКП (45–50 ₽/м.п.), резка ПВХ (от 40 ₽/м.п.), акрила, фанеры и МДФ "
         "на столе 2000×4000 мм, 3D-фасады под ключ (от 12 000 ₽/м²). Пришлите макет или размеры на https://dekor-23.ru/#cnc-facade — посчитаем за 15 минут!"
     )
+
+def generate_auto_reply(text: str) -> str:
+    return get_clean_pitch(text)

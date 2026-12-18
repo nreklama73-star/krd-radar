@@ -10,7 +10,7 @@ try:
 except ImportError:
     VK_SEARCH_QUERIES = []
 
-VK_TOKEN = os.environ.get("VK_TOKEN") or ""
+VK_TOKEN = (os.environ.get("VK_TOKEN") or "").strip()
 MAX_AGE_HOURS = 120
 
 BASE_LOCAL_QUERIES = [
@@ -22,7 +22,6 @@ BASE_LOCAL_QUERIES = [
     "фрезеровка АКП Краснодар",
     "резка пластика Краснодар",
     "резка акрила Краснодар",
-    "резка оргстекла Краснодар",
     "кто делает вывески Краснодар",
     "заказать вывеску Краснодар",
     "объемные буквы заказать Краснодар",
@@ -34,14 +33,12 @@ BASE_LOCAL_QUERIES = [
     "посуда из дерева для ресторанов",
     "менажницы на заказ Краснодар",
     "шашлычный поднос на заказ",
-    "подносы из дерева Краснодар",
     "гравировка логотипа на досках",
     "вывеска заказать Сочи",
     "фрезеровка ЧПУ Сочи",
     "вывеска заказать Новороссийск",
     "фрезеровка ЧПУ Новороссийск",
-    "вывеска заказать Анапа",
-    "фрезеровка ЧПУ Анапа"
+    "вывеска заказать Анапа"
 ]
 
 LOCAL_QUERIES = list(dict.fromkeys(BASE_LOCAL_QUERIES + VK_SEARCH_QUERIES))
@@ -49,7 +46,6 @@ LOCAL_QUERIES = list(dict.fromkeys(BASE_LOCAL_QUERIES + VK_SEARCH_QUERIES))
 REMOTE_QUERIES = [
     "ищу проектировщика кассет",
     "развертка фасадных кассет",
-    "проектирование вентфасада КМД",
     "изготовление фасадных кассет",
     "полигональные кассеты заказать",
     "3D кассеты фасад заказать"
@@ -61,7 +57,6 @@ GROUP_DEMAND_MARKERS = [
     "кто режет", "кто фрезерует", "кто гравирует", "требуется подрядчик",
     "где заказать", "где раскроить", "где вырезать", "где сделать", "просчитать заказ"
 ]
-
 
 def run_vk_scout(seen):
     if not VK_TOKEN:
@@ -126,9 +121,9 @@ def run_vk_scout(seen):
                 if txt_hash:
                     seen.add(txt_hash)
                 cat = detect_category(cleaned)
-                found.append((f"{cat}\n📍 Источник: ВКонтакте ({region_tag})", link, cleaned[:500]))
+                found.append(f"{cat}\n📍 Источник: ВКонтакте ({region_tag})\n🔗 {link}\n\n{cleaned[:550]}")
 
-        time.sleep(0.4)
+        time.sleep(0.35)
 
     print(f"[Разведчик 2 - VK] Запросов: {len(all_queries)} | Просмотрено постов: {total_posts_checked} | Найдено: {len(found)}")
     return found
