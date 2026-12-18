@@ -40,9 +40,10 @@ jobs:
           VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
 
-      - name: Save history and discovered sources    
+      - name: Save history and discovered sources
         run: |
+          rm -rf __pycache__
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add history.txt discovered_sources.txt b2b_sent_contacts.txt 2>/dev/null || true
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update radar state" && git push)
+          git add -A
+          git diff --staged --quiet || (git commit -m "Update radar state" && git push)
