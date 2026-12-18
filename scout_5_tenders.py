@@ -2,7 +2,17 @@ import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
 from analyzer import is_relevant, detect_category, clean_text, get_text_fingerprint
-from proxy_helper import fetch_url_with_proxy
+
+try:
+    from proxy_helper import fetch_with_proxy as _fetch
+except ImportError:
+    try:
+        from proxy_helper import fetch_url_with_proxy as _fetch
+    except ImportError:
+        try:
+            from proxy_helper import get_url as _fetch
+        except ImportError:
+            _fetch = None
 
 TENDER_QUERIES = [
     "фасадные кассеты",
@@ -15,6 +25,31 @@ TENDER_QUERIES = [
 ]
 
 
+def _safe_fetch(url: str, timeout: int = 8) -> str:
+    if _fetch is not None:
+        try:
+            res = _fetch(url, timeout=timeout)
+            if isinstance(res, bytes):
+                return res.decode("utf-8", errors="ignore")
+            return str(res or "")
+        except TypeError:
+            try:
+                res = _fetch(url)
+                if isinstance(res, bytes):
+                    return res.decode("utf-8", errors="ignore")
+                return str(res or "")
+            except Exception:
+                pass
+        except Exception:
+            pass
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+
 def run_tenders_scout(seen: set) -> list:
     print("=== Запуск Разведчика 5 (Коммерческие закупки ЮФО) ===")
     leads = []
@@ -23,7 +58,7 @@ def run_tenders_scout(seen: set) -> list:
     for q in TENDER_QUERIES:
         encoded = urllib.parse.quote(q)
         url = f"https://zakupki.gov.ru/epz/order/extendedsearch/rss.html?searchString={encoded}&morphology=on&fz223=on&regions=5277327"
-        raw = fetch_url_with_proxy(url, timeout=8)
+        raw = _safe_fetch(url, timeout=8)
         if not raw:
             continue
         text_body = raw.lstrip()
