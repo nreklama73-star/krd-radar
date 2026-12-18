@@ -2,7 +2,6 @@ import os
 import asyncio
 import urllib.request
 import urllib.parse
-import json
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.errors import AuthKeyDuplicatedError, AuthKeyUnregisteredError
@@ -39,6 +38,16 @@ def send_telegram_message(text: str):
         print(f"[Telegram Bot] Ошибка отправки сообщения: {e}")
 
 
+async def _call_scout(fn, client, seen):
+    try:
+        res = fn(seen, client)
+    except TypeError:
+        res = fn(client, seen)
+    if asyncio.iscoroutine(res):
+        return await res
+    return res
+
+
 async def main():
     print("=== Запуск системы поиска клиентов DEKOR-KRD ===")
     seen = load_history()
@@ -55,8 +64,8 @@ async def main():
                 tg_status = "Сессия не авторизована"
                 print(f"[Telegram] {tg_status}")
             else:
-                tg_leads = await run_tg_scout(client, seen)
-                b2b_leads = await run_b2b_hunter(client, seen)
+                tg_leads = await _call_scout(run_tg_scout, client, seen) or []
+                b2b_leads = await _call_scout(run_b2b_hunter, client, seen) or []
         except (AuthKeyDuplicatedError, AuthKeyUnregisteredError) as e:
             tg_status = f"Ошибка сессии: {type(e).__name__}"
             print(f"[Telegram] {tg_status}")
@@ -72,9 +81,9 @@ async def main():
         tg_status = "Не заданы TG_API_ID/HASH/SESSION"
         print(f"[Telegram] {tg_status}")
 
-    vk_leads = run_vk_scout(seen)
-    web_leads = run_web_scout(seen)
-    tender_leads = run_tenders_scout(seen)
+    vk_leads = run_vk_scout(seen) or []
+    web_leads = run_web_scout(seen) or []
+    tender_leads = run_tenders_scout(seen) or []
 
     save_history(seen)
 
