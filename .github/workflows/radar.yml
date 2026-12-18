@@ -2,50 +2,47 @@ name: DEKOR-KRD Client Radar
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:
   group: krd-radar-session-lock
   cancel-in-progress: false
 
-permissions:
-  contents: write
-
 jobs:
-  run-radar:
+  hunt:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - name: Получение кода репозитория
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: main
 
-      - name: Настройка Python 3.11
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Установка библиотек (Telethon, Google GenAI, Requests, PySocks)
+      - name: Install dependencies
         run: |
-          pip install --upgrade pip
-          pip install telethon google-genai requests pysocks
+          python -m pip install --upgrade pip
+          pip install telethon google-genai
 
-      - name: Запуск поискового радара
+      - name: Run DEKOR-KRD Radar
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_SESSION: ${{ secrets.TG_SESSION }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VK_TOKEN: ${{ secrets.VK_TOKEN }}
         run: python poisk.py
 
-      - name: Сохранение базы просмотренных постов и контактов
+      - name: Save history and discovered sources
         run: |
-          git config --global user.name "DEKOR-KRD Radar Bot"
-          git config --global user.email "bot@dekor-krd.local"
-          git add history.txt replied_users.txt b2b_contacts.txt
-          git diff --quiet && git diff-staged --quiet || (git commit -m "Обновление базы радара [skip ci]" && git push)
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add history.txt discovered_sources.txt b2b_sent_contacts.txt 2>/dev/null || true
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update radar state" && git push)
