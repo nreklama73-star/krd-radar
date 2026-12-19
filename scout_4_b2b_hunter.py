@@ -1,48 +1,49 @@
 import re
 import asyncio
+import urllib.parse
 from telethon.errors import AuthKeyDuplicatedError
 from analyzer import clean_text
 
-# Ищем ИМЕННО тех, у кого ЕСТЬ ЗАКАЗ / ПОТРЕБНОСТЬ на наши услуги в Краснодаре и крае
 B2B_SEARCH_KEYWORDS = [
-    "ищу фрезеровку краснодар",
-    "нужен раскрой краснодар",
-    "фрезеровка композита краснодар",
-    "фасадные кассеты краснодар",
-    "монтаж вентфасада краснодар",
-    "входная группа краснодар",
-    "согласование вывески краснодар",
-    "дизайнер интерьера краснодар",
-    "комплектация объектов краснодар",
-    "открытие ресторана краснодар",
-    "бренд шеф краснодар",
-    "посуда для ресторана"
+    "фасадные кассеты краснодар", "монтаж вентфасада краснодар",
+    "входная группа краснодар", "фрезеровка композита краснодар",
+    "дизайнер интерьера краснодар", "комплектация объектов краснодар",
+    "отделка коммерческих помещений краснодар", "рекламное агентство краснодар",
+    "открытие ресторана краснодар", "бренд шеф краснодар"
 ]
 
-# ЖЁСТКИЙ БАН: любые цеха, производители, мебельные фасады МДФ и самореклама услуг
-B2B_PRODUCER_AND_MDF_STOP = [
-    "собственное производство", "свой цех", "наше производство", "от производителя",
-    "мебельный цех", "мебельная фабрика", "мебель на заказ", "кухни на заказ",
-    "шкафы-купе", "фасады мдф", "мебельные фасады", "фасады для мебели",
-    "пленка пвх", "эмаль мдф", "раскрой лдсп", "кромление", "присадка",
-    "услуги фрезеровки", "выполним раскрой", "принимаем заказы", "изготовим на заказ",
-    "станок чпу", "продам", "сдам", "ваканси", "требуется", "ищу работу"
-]
-
-# Обязательный признак, что человек — ЗАКАЗЧИК, ДИЗАЙНЕР, МОНТАЖНИК БЕЗ ЦЕХА или РЕСТОРАТОР
-B2B_BUYER_SIGNALS = [
-    "ищу", "нужен", "нужна", "нужно", "нужны", "подскажите", "кто делает",
-    "кто режет", "посоветуйте", "просчитать", "расчет", "расчёт", "тендер", "подрядчик",
-    "дизайн-проект", "дизайнер", "архитектор", "комплектац", "дизайн интерьера",
-    "монтаж", "объект", "фасад", "входная группа", "реконструкц",
-    "ресторан", "кафе", "бар", "шеф-повар", "бренд-шеф", "открытие", "меню"
-]
+B2B_STOP = (
+    "собственное производство", "свой цех", "кухни на заказ", "мебель на заказ",
+    "шкафы-купе", "фасады мдф", "пленка пвх", "раскрой лдсп", "присадка",
+    "квартир", "ипотек", "риэлтор", "чп краснодар", "концерт", "спектакль",
+    "товары из китая", "керамогранит", "жалюзи", "ваканси", "требуются"
+)
 
 PHONE_RE = re.compile(r'(?:\+7|8)[\s\-\(]?9\d{2}[\s\-\)]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}')
 TG_USER_RE = re.compile(r'@([a-zA-Z0-9_]{5,32})')
 
+def _make_b2b_wa_link(phone_raw: str, kw: str) -> str:
+    digits = re.sub(r'\D', '', phone_raw)
+    if len(digits) == 11 and digits.startswith('8'):
+        digits = '7' + digits[1:]
+    if len(digits) != 11:
+        return ""
+    if "ресторан" in kw or "шеф" in kw:
+        msg = (
+            "Здравствуйте! На связи Армен, мастерская DEKOR-KRD (Краснодар, ул. им. Котлярова Н.С., 6). "
+            "Изготавливаем на ЧПУ сервировочную посуду из массива кавказского ясеня (стейк-доски, шашлычницы, менажницы с гравировкой логотипа). "
+            "Буду рад отправить каталог и оптовый прайс для вашего заведения!"
+        )
+    else:
+        msg = (
+            "Здравствуйте! На связи Армен, производственный цех DEKOR-KRD (Краснодар, ул. им. Котлярова Н.С., 6). "
+            "Выполняем ЧПУ-раскрой и V-пазовку АКП (стол 2000×4000 мм), 3D-фасадные кассеты, изделия из акрилового камня и интерьерный декор по чертежам. "
+            "Буду рад сотрудничеству по вашим объектам!"
+        )
+    return f"https://wa.me/{digits}?text={urllib.parse.quote(msg)}"
+
 async def run_b2b_hunter(seen: set, client=None) -> list:
-    print("=== Запуск B2B-Охотника (только заказчики: стройка/фасады АКП, дизайнеры, HoReCa) ===")
+    print("=== Запуск B2B-Охотника (только целевые заказчики Краснодара с WhatsApp/TG) ===")
     found_contacts = []
     if client is None:
         print("[B2B-Охотник] Пропуск: нет активного клиента Telethon.")
@@ -50,53 +51,37 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
     for kw in B2B_SEARCH_KEYWORDS:
         try:
-            async for msg in client.iter_messages(None, search=kw, limit=20):
+            async for msg in client.iter_messages(None, search=kw, limit=15):
                 if not msg or not msg.message:
                     continue
                 text = clean_text(msg.message)
                 t_low = text.lower()
-
-                if len(text) < 30 or len(text) > 1500:
+                if any(s in t_low for s in B2B_STOP):
                     continue
-                if any(stop in t_low for stop in B2B_PRODUCER_AND_MDF_STOP):
-                    continue
-                if not any(sig in t_low for sig in B2B_BUYER_SIGNALS):
-                    continue
-
                 phones = PHONE_RE.findall(text)
-                tgs = [u for u in TG_USER_RE.findall(text) if not u.lower().endswith("bot")]
-
-                try:
-                    sender = await msg.get_sender()
-                    if sender and getattr(sender, "username", None) and not getattr(sender, "bot", False):
-                        if sender.username not in tgs:
-                            tgs.append(sender.username)
-                except Exception:
-                    pass
-
+                tgs = [u for u in TG_USER_RE.findall(text) if u.lower() not in ("gmail", "mail", "yandex", "bot")]
                 if not phones and not tgs:
                     continue
-
                 contact_key = f"b2b_{phones[0] if phones else tgs[0]}"
                 if contact_key in seen:
                     continue
                 seen.add(contact_key)
-
-                chat_title = getattr(msg.chat, "title", "") or getattr(msg.chat, "username", "") or "Telegram"
-                p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
-                t_str = ", ".join(f"@{u}" for u in dict.fromkeys(tgs)) if tgs else "—"
-
+                p_str = ", ".join(set(phones)) if phones else "—"
+                t_str = ", ".join(f"@{u}" for u in set(tgs)) if tgs else "—"
+                wa_line = ""
+                if phones:
+                    wa_url = _make_b2b_wa_link(phones[0], kw)
+                    if wa_url:
+                        wa_line = f"\n  💬 Написать в WhatsApp в 1 клик: {wa_url}"
                 found_contacts.append(
-                    f"🏢 <b>{chat_title}</b> (запрос: {kw})\n"
-                    f"📞 Моб: {p_str} | 💬 TG: {t_str}\n"
-                    f"📝 {text[:240]}"
+                    f"🏢 Поиск: {kw}\n  📞 Моб: {p_str} | 💬 TG: {t_str}{wa_line}\n  📝 {text[:220]}"
                 )
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.4)
         except AuthKeyDuplicatedError:
             print("[B2B-Охотник] Ошибка: AuthKeyDuplicatedError.")
             break
         except Exception:
             continue
 
-    print(f"[B2B-Охотник] Найдено реальных заказчиков: {len(found_contacts)}")
+    print(f"[B2B-Охотник] Найдено целевых B2B-клиентов: {len(found_contacts)}")
     return found_contacts
