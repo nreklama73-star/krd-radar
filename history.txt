@@ -98,6 +98,7 @@ b2b_feettricia
 b2b_gmail
 b2b_gubernskyi_sosedi_krd
 b2b_krd_tipich
+b2b_krd_zakazy_73_bot
 b2b_limyzzzinrolleexxx
 b2b_lipman
 b2b_lubimovo_sosedi_krd
@@ -1958,6 +1959,10 @@ tg_FreelanceBirza_61844
 tg_FreelanceBirza_61845
 tg_FreelanceBirza_61846
 tg_FreelanceBirza_61847
+tg_FreelanceBirza_61848
+tg_FreelanceBirza_61849
+tg_FreelanceBirza_61850
+tg_FreelanceBirza_61851
 tg_Kontur_print_14850
 tg_LianaLi1707_14895
 tg_MiraKate34_15582
@@ -2028,6 +2033,7 @@ tg_ProxyMTProto_54229
 tg_ProxyMTProto_54230
 tg_ProxyMTProto_54231
 tg_ProxyMTProto_54232
+tg_ProxyMTProto_54233
 tg_RDD_krasnodar_248
 tg_RDD_krasnodar_249
 tg_RDD_krasnodar_250
@@ -3280,6 +3286,7 @@ tg_glob_krd93krasota_3337414
 tg_glob_krd93krasota_3434315
 tg_glob_krd_zakazy_73_bot_15764
 tg_glob_krd_zakazy_73_bot_15765
+tg_glob_krd_zakazy_73_bot_15791
 tg_glob_la365v_14853
 tg_glob_netepichniybiznesmen_7943
 tg_glob_netepichniybiznesmen_9087
@@ -6296,6 +6303,18 @@ tg_stroitelstvo_krasnodar_234513
 tg_stroitelstvo_krasnodar_234514
 tg_stroitelstvo_krasnodar_234515
 tg_stroitelstvo_krasnodar_234518
+tg_stroitelstvo_krasnodar_234520
+tg_stroitelstvo_krasnodar_234525
+tg_stroitelstvo_krasnodar_234526
+tg_stroitelstvo_krasnodar_234527
+tg_stroitelstvo_krasnodar_234528
+tg_stroitelstvo_krasnodar_234529
+tg_stroitelstvo_krasnodar_234535
+tg_stroitelstvo_krasnodar_234536
+tg_stroitelstvo_krasnodar_234538
+tg_stroitelstvo_krasnodar_234539
+tg_stroitelstvo_krasnodar_234541
+tg_stroitelstvo_krasnodar_234542
 tg_stroitely_krasnodara_128325
 tg_stroitely_krasnodara_128331
 tg_stroitely_krasnodara_128336
