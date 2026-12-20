@@ -1,8 +1,11 @@
 import re
 import asyncio
 import urllib.parse
+from datetime import datetime, timezone, timedelta
 from telethon.errors import AuthKeyDuplicatedError
 from analyzer import clean_text, get_text_fingerprint
+
+MAX_AGE_DAYS = 7
 
 B2B_SEARCH_KEYWORDS = [
     "фасадные кассеты краснодар",
@@ -18,7 +21,9 @@ B2B_SEARCH_KEYWORDS = [
 STOP_WORDS = (
     "собственное производство", "свой цех", "кухни на заказ", "мебель на заказ",
     "шкафы-купе", "фасады мдф", "раскрой лдсп", "продажа квартир", "ипотека",
-    "концерт", "билеты", "китай", "из китая", "маркетплейс", "липецк", "москва", "красноярск"
+    "концерт", "билеты", "китай", "из китая", "маркетплейс", "липецк", "москва", "красноярск",
+    "фабрика жалюзи", "рулонные шторы", "сеть магазинов", "разнорабочие", "монолит",
+    "требуются", "вакансия", "оплата каждый день", "снг"
 )
 
 PHONE_RE = re.compile(r'(?:\+7|8)[\s\-\(]?9\d{2}[\s\-\)]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}')
@@ -44,11 +49,16 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
     if client is None:
         return found_contacts
 
+    cutoff_date = datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
+
     for kw in B2B_SEARCH_KEYWORDS:
         try:
             async for msg in client.iter_messages(None, search=kw, limit=15):
                 if not msg or not msg.message:
                     continue
+                if msg.date and msg.date < cutoff_date:
+                    continue
+
                 text = clean_text(msg.message)
                 t_low = text.lower()
 
@@ -56,7 +66,7 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                     continue
 
                 fp = get_text_fingerprint(text)
-                if fp and f"b2b_fp_{fp}" in seen:
+                if fp and (f"fp_{fp}" in seen or f"b2b_fp_{fp}" in seen):
                     continue
 
                 phones = PHONE_RE.findall(text)
@@ -64,30 +74,30 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 if not phones and not tgs:
                     continue
 
-                norm_phone = _normalize_phone(phones[0]) if phones else ""
-                first_tg = tgs[0].lower() if tgs else ""
+                norm_phones = [_normalize_phone(p) for p in phones if len(_normalize_phone(p)) == 11]
+                norm_tgs = [u.lower() for u in tgs]
 
-                if norm_phone and f"b2b_ph_{norm_phone}" in seen:
+                if any(f"ph_{p}" in seen or f"b2b_ph_{p}" in seen for p in norm_phones):
                     continue
-                if first_tg and f"b2b_tg_{first_tg}" in seen:
+                if any(f"tg_{u}" in seen or f"b2b_tg_{u}" in seen for u in norm_tgs):
                     continue
 
                 if fp:
-                    seen.add(f"b2b_fp_{fp}")
-                if norm_phone:
-                    seen.add(f"b2b_ph_{norm_phone}")
-                if first_tg:
-                    seen.add(f"b2b_tg_{first_tg}")
+                    seen.add(f"fp_{fp}")
+                for p in norm_phones:
+                    seen.add(f"ph_{p}")
+                for u in norm_tgs:
+                    seen.add(f"tg_{u}")
 
                 chat_title = getattr(msg.chat, "title", "Чат Краснодар") if getattr(msg, "chat", None) else "Чат Краснодар"
                 safe_title = str(chat_title).replace("<", "&lt;").replace(">", "&gt;")
                 safe_snippet = text[:240].replace("<", "&lt;").replace(">", "&gt;")
 
                 action_btns = []
-                if len(norm_phone) == 11:
-                    wa_url = f"https://wa.me/{norm_phone}?text={urllib.parse.quote(STANDARD_B2B_KP)}"
+                if norm_phones:
+                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(STANDARD_B2B_KP)}"
                     action_btns.append(f'<a href="{wa_url}">💬 Открыть WhatsApp с готовым КП</a>')
-                if first_tg:
+                if tgs:
                     action_btns.append(f'<a href="https://t.me/{tgs[0]}">✈️ Написать в Telegram (@{tgs[0]})</a>')
 
                 p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
