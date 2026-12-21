@@ -1,11 +1,13 @@
 import re
+import random
 import asyncio
 import urllib.parse
 from datetime import datetime, timezone, timedelta
-from telethon.errors import AuthKeyDuplicatedError
+from telethon.errors import AuthKeyDuplicatedError, FloodWaitError
 from analyzer import clean_text, get_text_fingerprint
 
 MAX_AGE_DAYS = 7
+MAX_B2B_AUTO_REPLIES = 2
 
 B2B_SEARCH_KEYWORDS = [
     "фасадные кассеты краснодар",
@@ -23,8 +25,15 @@ STOP_WORDS = (
     "шкафы-купе", "фасады мдф", "раскрой лдсп", "продажа квартир", "ипотека",
     "концерт", "билеты", "китай", "из китая", "маркетплейс", "липецк", "москва", "красноярск",
     "фабрика жалюзи", "рулонные шторы", "сеть магазинов", "разнорабочие", "монолит",
-    "требуются", "вакансия", "оплата каждый день", "снг"
+    "требуются", "вакансия", "оплата каждый день", "снг",
+    "оказываю услугу по фрезеровке", "услуги по фрезеровке", "сдам ", "сниму ", "дкп",
+    "оперативный показ", "этаж", "ком.", "новости краснодара", "чп краснодар"
 )
+
+BLOCKED_TG_USERS = {
+    "krd_tipich", "chp_krd", "krd_tipich_bot", "chpkrasnodar_bot",
+    "stroyka_krd_bot", "kuban_krd", "che_anatoly", "tg_analytics_bot"
+}
 
 PHONE_RE = re.compile(r'(?:\+7|8)[\s\-\(]?9\d{2}[\s\-\)]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}')
 TG_USER_RE = re.compile(r'@([a-zA-Z0-9_]{5,32})')
@@ -44,12 +53,13 @@ def _normalize_phone(raw: str) -> str:
     return digits
 
 async def run_b2b_hunter(seen: set, client=None) -> list:
-    print("=== Запуск B2B-Охотника (целевые заказчики Краснодар / ЮФО без повторов) ===")
+    print("=== Запуск B2B-Охотника (целевые заказчики Краснодар / ЮФО + автоотправка КП) ===")
     found_contacts = []
     if client is None:
         return found_contacts
 
     cutoff_date = datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
+    auto_sent_count = 0
 
     for kw in B2B_SEARCH_KEYWORDS:
         try:
@@ -70,7 +80,24 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                     continue
 
                 phones = PHONE_RE.findall(text)
-                tgs = [u for u in TG_USER_RE.findall(text) if u.lower() not in ("gmail", "mail", "yandex", "bk", "list", "inbox")]
+                raw_tgs = [
+                    u for u in TG_USER_RE.findall(text)
+                    if u.lower() not in ("gmail", "mail", "yandex", "bk", "list", "inbox")
+                    and u.lower() not in BLOCKED_TG_USERS
+                    and not u.lower().endswith("bot")
+                ]
+
+                sender_username = ""
+                try:
+                    sender = await msg.get_sender()
+                    s_un = getattr(sender, "username", "") or ""
+                    if s_un and s_un.lower() not in BLOCKED_TG_USERS and not s_un.lower().endswith("bot"):
+                        sender_username = s_un
+                except Exception:
+                    pass
+
+                tgs = list(dict.fromkeys(raw_tgs + ([sender_username] if sender_username else [])))
+
                 if not phones and not tgs:
                     continue
 
@@ -79,7 +106,7 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
                 if any(f"ph_{p}" in seen or f"b2b_ph_{p}" in seen for p in norm_phones):
                     continue
-                if any(f"tg_{u}" in seen or f"b2b_tg_{u}" in seen for u in norm_tgs):
+                if any(f"tg_{u}" in seen or f"b2b_tg_{u}" in seen or f"user_{u}" in seen for u in norm_tgs):
                     continue
 
                 if fp:
@@ -93,20 +120,33 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 safe_title = str(chat_title).replace("<", "&lt;").replace(">", "&gt;")
                 safe_snippet = text[:240].replace("<", "&lt;").replace(">", "&gt;")
 
+                auto_status = ""
+                target_tg = tgs[0] if tgs else ""
+                if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES:
+                    try:
+                        await asyncio.sleep(random.randint(25, 45))
+                        await client.send_message(target_tg, STANDARD_B2B_KP)
+                        auto_sent_count += 1
+                        auto_status = f"\n✅ <b>КП автоматически отправлено в Telegram (@{target_tg})</b>"
+                    except FloodWaitError as fw:
+                        await asyncio.sleep(min(fw.seconds, 15))
+                    except Exception:
+                        pass
+
                 action_btns = []
                 if norm_phones:
                     wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(STANDARD_B2B_KP)}"
                     action_btns.append(f'<a href="{wa_url}">💬 Открыть WhatsApp с готовым КП</a>')
-                if tgs:
-                    action_btns.append(f'<a href="https://t.me/{tgs[0]}">✈️ Написать в Telegram (@{tgs[0]})</a>')
+                if target_tg:
+                    action_btns.append(f'<a href="https://t.me/{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
 
                 p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
-                t_str = ", ".join(f"@{u}" for u in dict.fromkeys(tgs)) if tgs else "—"
+                t_str = ", ".join(f"@{u}" for u in tgs) if tgs else "—"
 
                 card = (
                     f"🏢 <b>{safe_title}</b> (поиск: {kw})\n"
                     f"📞 Тел: {p_str} | 💬 TG: {t_str}\n"
-                    f"📝 {safe_snippet}...\n"
+                    f"📝 {safe_snippet}...{auto_status}\n"
                     f"{' | '.join(action_btns)}"
                 )
                 found_contacts.append(card)
@@ -116,5 +156,5 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
         except Exception:
             continue
 
-    print(f"[B2B-Охотник] Найдено новых целевых B2B-клиентов: {len(found_contacts)}")
+    print(f"[B2B-Охотник] Найдено новых целевых B2B-клиентов: {len(found_contacts)} | Автоотправлено КП: {auto_sent_count}")
     return found_contacts
