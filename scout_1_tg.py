@@ -1,11 +1,12 @@
 import os
 import re
+import random
 import asyncio
 import urllib.parse
 from telethon.tl.functions.messages import SearchGlobalRequest
 from telethon.tl.types import InputPeerEmpty
 from telethon.errors import FloodWaitError, AuthKeyDuplicatedError
-from analyzer import is_relevant, detect_category, clean_text, get_text_fingerprint, is_safe_for_auto_reply, get_clean_pitch
+from analyzer import is_relevant, detect_category, clean_text, get_text_fingerprint, is_safe_for_auto_reply, get_clean_pitch, select_portfolio_photos
 
 DEFAULT_CHATS = [
     "stroitelstvo_krasnodar", "dizain_otdelka_krd", "work_stroika_krd",
@@ -51,6 +52,20 @@ def _build_action_links(text: str, sender_username: str, pitch: str) -> str:
         tg_url = f"https://t.me/{sender_username}"
         links.append(f'<a href="{tg_url}">✈️ Написать в Telegram (@{sender_username})</a>')
     return "\n".join(links)
+
+async def _send_pitch_with_photos(client, target, pitch: str, context_text: str, reply_to=None):
+    photos = select_portfolio_photos(context_text)
+    if photos:
+        try:
+            await client.send_file(target, photos, caption=pitch[:1024], reply_to=reply_to)
+            if len(pitch) > 1024:
+                await asyncio.sleep(1.5)
+                await client.send_message(target, pitch[1024:], reply_to=reply_to)
+            return True
+        except Exception:
+            pass
+    await client.send_message(target, pitch, reply_to=reply_to)
+    return False
 
 async def run_tg_scout(seen: set, client=None) -> list:
     leads = []
@@ -105,10 +120,19 @@ async def run_tg_scout(seen: set, client=None) -> list:
                     except Exception:
                         pass
 
-                    if sender_username and f"user_{sender_username.lower()}" in seen:
+                    phones = PHONE_RE.findall(text)
+                    norm_phones = [_normalize_phone(p) for p in phones if len(_normalize_phone(p)) == 11]
+
+                    if sender_username and (f"user_{sender_username.lower()}" in seen or f"tg_{sender_username.lower()}" in seen):
                         continue
+                    if any(f"ph_{p}" in seen for p in norm_phones):
+                        continue
+
                     if sender_username:
                         seen.add(f"user_{sender_username.lower()}")
+                        seen.add(f"tg_{sender_username.lower()}")
+                    for p in norm_phones:
+                        seen.add(f"ph_{p}")
 
                     link = f"https://t.me/{chat}/{msg.id}"
                     pitch = get_clean_pitch(text)
@@ -116,14 +140,19 @@ async def run_tg_scout(seen: set, client=None) -> list:
 
                     if is_safe_for_auto_reply(text) and auto_replies < 3:
                         try:
+                            await asyncio.sleep(random.randint(15, 30))
                             if sender_username:
-                                await client.send_message(sender_username, pitch)
+                                with_photos = await _send_pitch_with_photos(client, sender_username, pitch, text)
                                 auto_replies += 1
-                                reply_status = f"\n✅ Личное КП отправлено @{sender_username}"
+                                photo_tag = " + фото работ" if with_photos else ""
+                                reply_status = f"\n✅ Личное КП{photo_tag} отправлено @{sender_username}"
                             else:
-                                await client.send_message(entity, pitch, reply_to=msg.id)
+                                with_photos = await _send_pitch_with_photos(client, entity, pitch, text, reply_to=msg.id)
                                 auto_replies += 1
-                                reply_status = "\n✅ Ответ с КП оставлен под постом в чате"
+                                photo_tag = " + фото работ" if with_photos else ""
+                                reply_status = f"\n✅ Ответ с КП{photo_tag} оставлен под постом в чате"
+                        except FloodWaitError as fw:
+                            await asyncio.sleep(min(fw.seconds, 15))
                         except Exception:
                             pass
 

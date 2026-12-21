@@ -4,7 +4,7 @@ import asyncio
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from telethon.errors import AuthKeyDuplicatedError, FloodWaitError
-from analyzer import clean_text, get_text_fingerprint
+from analyzer import clean_text, get_text_fingerprint, select_portfolio_photos
 
 MAX_AGE_DAYS = 7
 MAX_B2B_AUTO_REPLIES = 2
@@ -43,7 +43,7 @@ STANDARD_B2B_KP = (
     "Выполняем на собственном ЧПУ-оборудовании (рабочее поле 2000×4000 мм): "
     "изготовление 3D-фасадных кассет из АКП с LED-подсветкой, ЧПУ-раскрой и V-пазовку композита (от 45 ₽/м.п.), "
     "термовакуумную формовку акрилового камня (подоконники, светильники-бра), интерьерные перегородки и посуду HoReCa из массива ясеня. "
-    "Готовы рассчитать ваш проект за 15 минут по эскизам или ТЗ. Тел.: +7 927 117-92-01, +7 937 225-74-78."
+    "Прикрепляем фото наших выполненных проектов. Готовы рассчитать ваш проект за 15 минут по эскизам или ТЗ. Тел.: +7 927 117-92-01, +7 937 225-74-78."
 )
 
 def _normalize_phone(raw: str) -> str:
@@ -52,8 +52,22 @@ def _normalize_phone(raw: str) -> str:
         digits = '7' + digits[1:]
     return digits
 
+async def _send_kp_with_photos(client, target, text: str, context_text: str):
+    photos = select_portfolio_photos(context_text)
+    if photos:
+        try:
+            await client.send_file(target, photos, caption=text[:1024])
+            if len(text) > 1024:
+                await asyncio.sleep(1.5)
+                await client.send_message(target, text[1024:])
+            return True
+        except Exception:
+            pass
+    await client.send_message(target, text)
+    return False
+
 async def run_b2b_hunter(seen: set, client=None) -> list:
-    print("=== Запуск B2B-Охотника (целевые заказчики Краснодар / ЮФО + автоотправка КП) ===")
+    print("=== Запуск B2B-Охотника (целевые заказчики Краснодар / ЮФО + автоотправка КП с фото) ===")
     found_contacts = []
     if client is None:
         return found_contacts
@@ -125,9 +139,10 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES:
                     try:
                         await asyncio.sleep(random.randint(25, 45))
-                        await client.send_message(target_tg, STANDARD_B2B_KP)
+                        with_photos = await _send_kp_with_photos(client, target_tg, STANDARD_B2B_KP, f"{kw} {text}")
                         auto_sent_count += 1
-                        auto_status = f"\n✅ <b>КП автоматически отправлено в Telegram (@{target_tg})</b>"
+                        photo_tag = " + фото работ" if with_photos else ""
+                        auto_status = f"\n✅ <b>КП{photo_tag} автоматически отправлено в Telegram (@{target_tg})</b>"
                     except FloodWaitError as fw:
                         await asyncio.sleep(min(fw.seconds, 15))
                     except Exception:
