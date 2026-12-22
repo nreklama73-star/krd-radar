@@ -51,10 +51,3 @@ jobs:
           rm -rf __pycache__
           git add -A
           git diff --quiet && git diff --staged --quiet || (git commit -m "Update radar state" && git push)
-      - name: Сохранение истории анти-повтора
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add history.txt
-          git commit -m "Обновление history.txt" || exit 0
-          git push
