@@ -1,11 +1,7 @@
-КАК ДОБАВИТЬ ФОТО ОБРАЗЦОВ В АВТО-ПИСЬМА (PORTFOLIO)
-
-Положите в папку portfolio/ в корне репозитория krd-radar на GitHub 3–5 лучших фотографий ваших работ под следующими точными именами (формат JPG):
-
-1. facade_3d.jpg      — Светло-серый полигональный 3D-фасад / кассеты из АКП
-2. gates_led.jpg      — 3D-ворота и забор из композита с LED-подсветкой
-3. cnc_cut.jpg        — ЧПУ-раскрой и V-пазовка АКП на столе 2000×4000 мм
-4. horeca_wood.jpg    — Сервировочная посуда HoReCa из массива ясеня с гравировкой
-5. interior_stone.jpg — Изделия из акрилового камня (подоконники, светильники) и 3D-перегородки
-
-Как только эти файлы появятся в папке portfolio/ на GitHub, робот будет АВТОМАТИЧЕСКИ прикреплять нужные фотографии к каждому коммерческому предложению в зависимости от темы запроса клиента!
+PORTFOLIO_MAP = {
+    "facade": ["portfolio/facade_3d.jpg", "portfolio/gates_led.jpg", "portfolio/cnc_cut.jpg"],
+    "cnc": ["portfolio/cnc_cut.jpg", "portfolio/facade_3d.jpg"],
+    "stone": ["portfolio/interior_stone.jpg"],
+    "horeca": ["portfolio/horeca_wood.jpg"],
+    "sign": ["portfolio/cnc_cut.jpg", "portfolio/gates_led.jpg"],
+}
