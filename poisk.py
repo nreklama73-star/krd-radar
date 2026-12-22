@@ -2,7 +2,6 @@ import os
 import asyncio
 import urllib.request
 import urllib.parse
-import json
 from datetime import datetime, timezone, timedelta
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -14,25 +13,67 @@ from scout_3_web import run_web_scout
 from scout_4_b2b_hunter import run_b2b_hunter
 
 try:
+    from scout_5_tenders import run_tenders_scout
+except Exception:
+    def run_tenders_scout(seen): return []
+
+try:
     from scout_6_max import run_max_scout
 except Exception:
     def run_max_scout(seen): return []
 
+try:
+    from analyzer import print_ai_stats
+except Exception:
+    def print_ai_stats(): pass
+
 HISTORY_FILE = "history.txt"
-BOT_TOKEN = os.environ.get("TG_BOT_TOKEN") or os.environ.get("BOT_TOKEN") or ""
-CHAT_ID = os.environ.get("CHAT_ID") or os.environ.get("TG_CHAT_ID") or ""
+BOT_TOKEN = (
+    os.environ.get("TG_BOT_TOKEN")
+    or os.environ.get("BOT_TOKEN")
+    or os.environ.get("TELEGRAM_BOT_TOKEN")
+    or ""
+)
+CHAT_ID = (
+    os.environ.get("CHAT_ID")
+    or os.environ.get("TG_CHAT_ID")
+    or os.environ.get("TELEGRAM_CHAT_ID")
+    or ""
+)
 
-def load_seen() -> set:
+
+class OrderedSeen(set):
+    def __init__(self, iterable=()):
+        super().__init__()
+        self._order = []
+        for item in iterable:
+            self.add(item)
+
+    def add(self, item):
+        if item not in self:
+            super().add(item)
+            self._order.append(item)
+
+    def tail(self, limit=8000):
+        return self._order[-limit:]
+
+
+def load_seen() -> OrderedSeen:
     if not os.path.exists(HISTORY_FILE):
-        return set()
+        return OrderedSeen()
     with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-        return {line.strip() for line in f if line.strip()}
+        return OrderedSeen(line.strip() for line in f if line.strip())
 
-def save_seen(seen: set):
-    items = list(seen)[-8000:]
+
+def save_seen(seen):
+    if isinstance(seen, OrderedSeen):
+        items = seen.tail(8000)
+    else:
+        items = list(seen)[-8000:]
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         for item in items:
             f.write(item + "\n")
+
 
 def send_tg_html(text: str):
     if not BOT_TOKEN or not CHAT_ID:
@@ -57,6 +98,7 @@ def send_tg_html(text: str):
             urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=15)
         except Exception as e2:
             print(f"[Отправка TG] Повторная ошибка: {e2}")
+
 
 async def main():
     print("=== Запуск системы поиска клиентов DEKOR-23 ===")
@@ -88,6 +130,8 @@ async def main():
                 await client.disconnect()
             except Exception:
                 pass
+    else:
+        print("[TG] Пропущен: не заданы TG_API_ID / TG_API_HASH / TG_SESSION")
 
     vk_raw = run_vk_scout(seen)
     vk_leads = []
@@ -97,10 +141,18 @@ async def main():
         else:
             vk_leads.append(str(item))
 
-    web_leads = run_web_scout(seen)
+    web_raw = run_web_scout(seen)
+    web_leads = []
+    for item in web_raw:
+        if isinstance(item, tuple) and len(item) >= 3:
+            web_leads.append(f"<b>{item[0]}</b>\n🔗 {item[1]}\n\n{item[2]}")
+        else:
+            web_leads.append(str(item))
+
+    tender_leads = run_tenders_scout(seen)
     max_leads = run_max_scout(seen)
 
-    all_hot = tg_leads + vk_leads + web_leads + max_leads
+    all_hot = tg_leads + vk_leads + web_leads + tender_leads + max_leads
 
     for lead in all_hot:
         send_tg_html(f"🎯 <b>НОВАЯ ЗАЯВКА DEKOR-23 ({msk_now})</b>\n\n{lead}")
@@ -116,7 +168,9 @@ async def main():
             send_tg_html(chunk)
 
     save_seen(seen)
+    print_ai_stats()
     print(f"Итог цикла DEKOR-23: горячих={len(all_hot)}, B2B={len(b2b_contacts)}")
+
 
 if __name__ == "__main__":
     asyncio.run(main())
