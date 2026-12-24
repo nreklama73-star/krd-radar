@@ -7,15 +7,15 @@ import urllib.request
 import urllib.error
 
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
+OPENROUTER_API_KEY = (os.environ.get("OPENROUTER_API_KEY") or "").strip()
 
 MODEL_CHAIN = [
-    "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
-    "gemini-3.5-flash"
+    "gemini-2.5-flash"
 ]
 
-MAX_AI_CALLS_PER_RUN = 35
-REQUEST_DELAY_SEC = 4.2
+MAX_AI_CALLS_PER_RUN = 15
+REQUEST_DELAY_SEC = 5.0
 
 STATS = {
     "total_checked": 0,
@@ -25,7 +25,8 @@ STATS = {
     "ai_rejected": 0,
     "ai_errors": 0,
     "fallback_approved": 0,
-    "logged_errors": 0
+    "logged_errors": 0,
+    "quota_exhausted": False
 }
 
 TOPIC_HINTS = (
@@ -35,8 +36,7 @@ TOPIC_HINTS = (
     "акрил", "оргстекл", "пвх", "поликарбонат", "фанер", "мдф", "массив", "ясен", "дуб",
     "акриловый камень", "искусственный камень", "столешниц", "подоконник", "мойк", "барн",
     "доск", "стейк", "подач", "менажниц", "поднос", "horeca", "хорека", "ресторан", "кафе", "кофейн",
-    "гравировк", "табличк", "указател", "перегородк", "рейк", "декор", "лепнин",
-    "дизайнер", "архитектор", "комплектац", "коммерческ", "открываем", "открыти"
+    "гравировк", "табличк", "указател", "перегородк", "рейк", "декор", "лепнин"
 )
 
 CONVERSATIONAL_SIGNALS = (
@@ -44,14 +44,16 @@ CONVERSATIONAL_SIGNALS = (
     "кто ", "где ", "скольк", "цен", "стоим", "расчет", "расчёт", "просчит", "смет",
     "заказ", "сдела", "изготов", "выреза", "раскро", "фрезерн", "подрядчик", "мастер", "цех",
     "срочн", "объем", "объём", "кв.м", "м2", "шт", "чертеж", "чертёж", "макет", "тз", "кп",
-    "контакты", "бригад", "производств", "поставщик", "партнер", "партнёр"
+    "контакты", "бригад", "производств", "поставщик"
 )
 
 HARD_STOP = (
     "ваканси", "требуется оператор", "ищу работу", "резюме", "сдам квартир", "сниму квартир",
     "продам гараж", "ипотек", "кредит", "ставк", "казино", "крипт", "заработок в интернете",
     "ресниц", "маникюр", "шугаринг", "авторазбор", "шиномонтаж",
-    "принимаем заказы на раскрой", "изготовим на заказ", "собственный цех", "оказываем услуги"
+    "принимаем заказы на раскрой", "изготовим на заказ", "собственный цех", "оказываем услуги",
+    "литературн", "конкурс", "мини рассказ", "рассказ", "стих", "поэм", "сказк", "глава ",
+    "фанфик", "пролог", "эпилог", "персонаж", "сценари", "роман ", "повест"
 )
 
 PORTFOLIO_MAP = {
@@ -148,7 +150,7 @@ def is_safe_for_auto_reply(text: str) -> bool:
 
 def _passes_prefilter(text: str) -> bool:
     t = (text or "").lower()
-    if len(t) < 18:
+    if len(t) < 18 or len(t) > 1800:
         return False
     if any(sw in t for sw in HARD_STOP):
         return False
@@ -163,23 +165,52 @@ def _log_api_error(msg: str):
         print(f"[ИИ-Анализатор | Ошибка API #{STATS['logged_errors']}] {msg}")
 
 
-def _ask_gemini(text: str):
-    if not GEMINI_API_KEY:
-        _log_api_error("GEMINI_API_KEY не задан")
+def _ask_openrouter(prompt: str):
+    if not OPENROUTER_API_KEY:
+        return None
+    body = json.dumps({
+        "model": "deepseek/deepseek-chat",
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.0,
+        "max_tokens": 30
+    }).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "User-Agent": "DEKOR-KRD-Radar/3.0"
+    }
+    try:
+        req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=body, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            ans = data["choices"][0]["message"]["content"].lower()
+            return '"relevant": true' in ans or '"relevant":true' in ans or "true" in ans
+    except Exception as e:
+        _log_api_error(f"OpenRouter -> {type(e).__name__}: {e}")
         return None
 
-    time.sleep(REQUEST_DELAY_SEC)
 
+def _ask_ai(text: str):
     prompt = (
-        "Ты фильтр заявок для производственного цеха DEKOR-23 (Краснодар): "
+        "Ты строгий фильтр коммерческих заявок для производственного цеха DEKOR-23 (Краснодар): "
         "ЧПУ-фрезеровка и раскрой (фанера, МДФ, ПВХ, акрил, композит АКП), фасадные кассеты, "
-        "изделия из искусственного камня (столешницы, барные стойки), вывески/входные группы, "
-        "деревянная посуда и доски для HoReCa, а также поиск дизайнеров/строителей для открытия заведений.\n"
-        "Определи, ищет ли автор сообщения подрядчика, изготовление, раскрой, ремонт коммерческого объекта "
-        "или покупку этих товаров/услуг (в Краснодаре, ЮФО или удалённо). Рекламу конкурентов и вакансии отклоняй.\n"
+        "изделия из искусственного камня (столешницы, подоконники, барные стойки), вывески/входные группы, "
+        "деревянная посуда и доски для HoReCa.\n"
+        "Определи, ищет ли автор сообщения реального подрядчика, изготовление, раскрой или покупку этих изделий/услуг. "
+        "Художественные рассказы, стихи, рекламу конкурентов, вакансии и новости строго отклоняй.\n"
         'Ответь строго JSON: {"relevant": true} или {"relevant": false}.\n\n'
         f"Текст:\n{text[:900]}"
     )
+
+    if OPENROUTER_API_KEY:
+        res = _ask_openrouter(prompt)
+        if res is not None:
+            return res
+
+    if not GEMINI_API_KEY or STATS["quota_exhausted"]:
+        return None
+
+    time.sleep(REQUEST_DELAY_SEC)
 
     body = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
@@ -192,7 +223,7 @@ def _ask_gemini(text: str):
 
     headers = {
         "Content-Type": "application/json",
-        "User-Agent": "DEKOR-KRD-Radar/2.0"
+        "User-Agent": "DEKOR-KRD-Radar/3.0"
     }
 
     last_err = ""
@@ -214,6 +245,10 @@ def _ask_gemini(text: str):
                 pass
             last_err = f"{model} -> HTTP {e.code}: {err_body}"
             if e.code == 429:
+                if "limit: 0" in err_body or "quota" in err_body.lower():
+                    STATS["quota_exhausted"] = True
+                    _log_api_error("Бесплатная квота Gemini исчерпана — переключаюсь на быстрый локальный фильтр.")
+                    return None
                 time.sleep(5)
             continue
         except Exception as e:
@@ -227,6 +262,8 @@ def _ask_gemini(text: str):
 
 def _smart_fallback(text: str) -> bool:
     t = text.lower()
+    if any(sw in t for sw in HARD_STOP):
+        return False
     strong_phrases = (
         "ищу подрядчика", "кто фрезерует", "нужна фрезеровка", "нужен раскрой",
         "заказать вывеску", "изготовление вывески", "раскрой композита", "фрезеровка композита",
@@ -248,9 +285,9 @@ def is_relevant(text: str) -> bool:
         STATS["prefilter_dropped"] += 1
         return False
 
-    if STATS["ai_sent"] < MAX_AI_CALLS_PER_RUN and GEMINI_API_KEY:
+    if STATS["ai_sent"] < MAX_AI_CALLS_PER_RUN and (OPENROUTER_API_KEY or (GEMINI_API_KEY and not STATS["quota_exhausted"])):
         STATS["ai_sent"] += 1
-        verdict = _ask_gemini(text)
+        verdict = _ask_ai(text)
         if verdict is True:
             STATS["ai_approved"] += 1
             return True
