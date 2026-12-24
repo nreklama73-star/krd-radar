@@ -9,12 +9,13 @@ import urllib.error
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
 
 MODEL_CHAIN = [
-    "gemini-2.5-flash-lite",
     "gemini-2.5-flash",
-    "gemini-2.0-flash"
+    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash"
 ]
 
 MAX_AI_CALLS_PER_RUN = 40
+REQUEST_DELAY_SEC = 4.2
 
 STATS = {
     "total_checked": 0,
@@ -23,7 +24,8 @@ STATS = {
     "ai_approved": 0,
     "ai_rejected": 0,
     "ai_errors": 0,
-    "fallback_approved": 0
+    "fallback_approved": 0,
+    "logged_errors": 0
 }
 
 TOPIC_HINTS = (
@@ -151,9 +153,18 @@ def _passes_prefilter(text: str) -> bool:
     return has_topic and has_intent
 
 
+def _log_api_error(msg: str):
+    if STATS["logged_errors"] < 3:
+        STATS["logged_errors"] += 1
+        print(f"[ИИ-Анализатор | Ошибка API #{STATS['logged_errors']}] {msg}")
+
+
 def _ask_gemini(text: str):
     if not GEMINI_API_KEY:
+        _log_api_error("GEMINI_API_KEY пустой или не задан в Secrets")
         return None
+
+    time.sleep(REQUEST_DELAY_SEC)
 
     prompt = (
         "Ты фильтр заявок для производственного цеха DEKOR-23 (Краснодар): "
@@ -167,27 +178,44 @@ def _ask_gemini(text: str):
 
     body = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 40}
+        "generationConfig": {
+            "temperature": 0.0,
+            "maxOutputTokens": 40,
+            "responseMimeType": "application/json"
+        }
     }).encode("utf-8")
 
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "DEKOR-KRD-Radar/1.0"
+    }
+
+    last_err = ""
     for model in MODEL_CHAIN:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+        req = urllib.request.Request(url, data=body, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 ans = data["candidates"][0]["content"]["parts"][0]["text"].lower()
                 if '"relevant": true' in ans or '"relevant":true' in ans or "true" in ans:
                     return True
                 return False
         except urllib.error.HTTPError as e:
+            err_body = ""
+            try:
+                err_body = e.read().decode("utf-8", errors="ignore")[:220]
+            except Exception:
+                pass
+            last_err = f"{model} -> HTTP {e.code}: {err_body}"
             if e.code == 429:
-                time.sleep(3)
-                continue
+                time.sleep(5)
             continue
-        except Exception:
+        except Exception as e:
+            last_err = f"{model} -> {type(e).__name__}: {e}"
             continue
 
+    _log_api_error(last_err)
     STATS["ai_errors"] += 1
     return None
 
