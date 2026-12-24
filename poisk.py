@@ -5,7 +5,7 @@ import urllib.parse
 from datetime import datetime, timezone, timedelta
 from telethon import TelegramClient
 from telethon.sessions import StringSession
-from telethon.errors import AuthKeyDuplicatedError
+from telethon.errors import AuthKeyDuplicatedError, SecurityError
 
 from scout_1_tg import run_tg_scout
 from scout_2_vk import run_vk_scout
@@ -100,6 +100,38 @@ def send_tg_html(text: str):
             print(f"[Отправка TG] Повторная ошибка: {e2}")
 
 
+async def _run_tg_pipeline(seen, api_id, api_hash, tg_session):
+    client = TelegramClient(
+        StringSession(tg_session),
+        int(api_id),
+        api_hash,
+        connection_retries=2,
+        retry_delay=2,
+        timeout=15
+    )
+    tg_leads = []
+    b2b_contacts = []
+    try:
+        await asyncio.wait_for(client.connect(), timeout=20)
+        if await asyncio.wait_for(client.is_user_authorized(), timeout=15):
+            tg_leads = await asyncio.wait_for(run_tg_scout(seen, client), timeout=180)
+            b2b_contacts = await asyncio.wait_for(run_b2b_hunter(seen, client), timeout=120)
+        else:
+            print("[TG] Сессия не авторизована.")
+    except asyncio.TimeoutError:
+        print("[TG] Таймаут подключения или работы сессии — переходим к VK и Web.")
+    except (AuthKeyDuplicatedError, SecurityError) as e:
+        print(f"[TG] Ошибка безопасности/дубля сессии ({type(e).__name__}) — переходим к VK и Web.")
+    except Exception as e:
+        print(f"[TG] Ошибка клиента ({type(e).__name__}: {e}) — переходим к VK и Web.")
+    finally:
+        try:
+            await asyncio.wait_for(client.disconnect(), timeout=5)
+        except Exception:
+            pass
+    return tg_leads, b2b_contacts
+
+
 async def main():
     print("=== Запуск системы поиска клиентов DEKOR-23 ===")
     seen = load_seen()
@@ -113,23 +145,7 @@ async def main():
     b2b_contacts = []
 
     if api_id and api_hash and tg_session:
-        client = TelegramClient(StringSession(tg_session), int(api_id), api_hash)
-        try:
-            await client.connect()
-            if await client.is_user_authorized():
-                tg_leads = await run_tg_scout(seen, client)
-                b2b_contacts = await run_b2b_hunter(seen, client)
-            else:
-                print("[TG] Сессия не авторизована.")
-        except AuthKeyDuplicatedError:
-            print("[TG] AuthKeyDuplicatedError — пропуск TG.")
-        except Exception as e:
-            print(f"[TG] Ошибка клиента: {e}")
-        finally:
-            try:
-                await client.disconnect()
-            except Exception:
-                pass
+        tg_leads, b2b_contacts = await _run_tg_pipeline(seen, api_id, api_hash, tg_session)
     else:
         print("[TG] Пропущен: не заданы TG_API_ID / TG_API_HASH / TG_SESSION")
 
