@@ -1,9 +1,9 @@
 import os
 import time
 import json
-import urllib.request
 import urllib.parse
 from analyzer import clean_text, is_relevant, detect_category, get_text_fingerprint
+from proxy_helper import fetch_url_smart
 
 try:
     from filter_config import VK_SEARCH_QUERIES
@@ -58,6 +58,7 @@ GROUP_DEMAND_MARKERS = [
     "где заказать", "где раскроить", "где вырезать", "где сделать", "просчитать заказ"
 ]
 
+
 def run_vk_scout(seen):
     if not VK_TOKEN:
         print("[Разведчик 2 - VK] Пропущен: не задан VK_TOKEN")
@@ -70,6 +71,7 @@ def run_vk_scout(seen):
     vk_api = "https://api.vk.com/method/newsfeed.search"
 
     all_queries = [(q, "Краснодарский край") for q in LOCAL_QUERIES] + [(q, "РФ/Удаленно") for q in REMOTE_QUERIES]
+    consecutive_net_errors = 0
 
     for q, region_tag in all_queries:
         params = urllib.parse.urlencode({
@@ -80,11 +82,16 @@ def run_vk_scout(seen):
             "v": "5.199"
         })
         try:
-            req = urllib.request.Request(f"{vk_api}?{params}")
-            raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
+            raw = fetch_url_smart(f"{vk_api}?{params}", timeout=12.0, try_proxy=True)
             data = json.loads(raw)
+            consecutive_net_errors = 0
         except Exception as e:
-            print(f"[Разведчик 2 - VK] Ошибка запроса '{q}': {e}")
+            consecutive_net_errors += 1
+            if consecutive_net_errors <= 2:
+                print(f"[Разведчик 2 - VK] Ошибка запроса '{q}': {e}")
+            if consecutive_net_errors >= 4:
+                print("[Разведчик 2 - VK] Сеть/прокси недоступны, прерываю цикл VK.")
+                break
             continue
 
         if "error" in data:

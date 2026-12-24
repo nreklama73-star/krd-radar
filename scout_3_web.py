@@ -1,8 +1,8 @@
 import re
 import time
-import urllib.request
 import urllib.parse
 from analyzer import clean_text, is_relevant, detect_category, get_text_fingerprint
+from proxy_helper import fetch_url_smart
 
 WEB_QUERIES = [
     "ищу фрезеровку краснодар",
@@ -18,18 +18,13 @@ WEB_QUERIES = [
 def run_web_scout(seen):
     found = []
     checked = 0
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        "Accept-Language": "ru-RU,ru;q=0.9"
-    }
 
     for q in WEB_QUERIES:
         full_q = f'{q} (site:youdo.com OR site:avito.ru OR site:profi.ru OR site:mastergrad.com OR site:vk.com)'
         encoded_q = urllib.parse.quote(full_q)
         url = f"https://html.duckduckgo.com/html/?q={encoded_q}"
         try:
-            req = urllib.request.Request(url, headers=headers)
-            html = urllib.request.urlopen(req, timeout=12).read().decode("utf-8", errors="ignore")
+            html = fetch_url_smart(url, timeout=12.0, try_proxy=True)
 
             results = re.findall(
                 r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]+class="result__snippet"[^>]*>(.*?)</a>',
