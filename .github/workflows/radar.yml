@@ -53,6 +53,7 @@ jobs:
           git add -A
           if ! git diff --quiet || ! git diff --staged --quiet; then
             git commit -m "Update radar state"
-            git pull --rebase --autostash origin main || true
-            git push
+            git fetch origin main
+            git merge -s recursive -X ours origin/main --no-edit || true
+            git push origin HEAD:main
           fi
