@@ -42,6 +42,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VK_TOKEN: ${{ secrets.VK_TOKEN }}
+          RU_PROXY: ${{ secrets.RU_PROXY }}
         run: python poisk.py
 
       - name: Save history and discovered sources
@@ -50,4 +51,8 @@ jobs:
           git config --local user.name "GitHub Action"
           rm -rf __pycache__
           git add -A
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update radar state" && git push)
+          if ! git diff --quiet || ! git diff --staged --quiet; then
+            git commit -m "Update radar state"
+            git pull --rebase --autostash origin main || true
+            git push
+          fi
