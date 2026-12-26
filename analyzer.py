@@ -10,8 +10,9 @@ GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
 OPENROUTER_API_KEY = (os.environ.get("OPENROUTER_API_KEY") or "").strip()
 
 MODEL_CHAIN = [
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash"
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash"
 ]
 
 MAX_AI_CALLS_PER_RUN = 15
@@ -215,7 +216,6 @@ def _ask_ai(text: str):
     body = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.0,
             "maxOutputTokens": 40,
             "responseMimeType": "application/json"
         }

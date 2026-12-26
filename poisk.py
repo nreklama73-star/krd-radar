@@ -1,4 +1,6 @@
 import os
+import re
+import html
 import asyncio
 import urllib.request
 import urllib.parse
@@ -75,14 +77,52 @@ def save_seen(seen):
             f.write(item + "\n")
 
 
+_ALLOWED_TAG_RE = re.compile(r'<(/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre))>', re.IGNORECASE)
+_ALLOWED_A_RE = re.compile(r'<a\s+href=["\']([^"\']+)["\']\s*>', re.IGNORECASE)
+_ALLOWED_A_CLOSE_RE = re.compile(r'</a>', re.IGNORECASE)
+
+
+def sanitize_tg_html(text: str) -> str:
+    """Экранирует спецсимволы (<, >, &), сохраняя только разрешённые Telegram HTML-теги."""
+    if not text:
+        return ""
+    placeholders = []
+
+    def _keep_tag(match):
+        placeholders.append(match.group(0))
+        return f"\x00TG_TAG_{len(placeholders) - 1}\x00"
+
+    def _keep_a(match):
+        href = html.escape(match.group(1), quote=True)
+        placeholders.append(f'<a href="{href}">')
+        return f"\x00TG_TAG_{len(placeholders) - 1}\x00"
+
+    protected = _ALLOWED_TAG_RE.sub(_keep_tag, str(text))
+    protected = _ALLOWED_A_RE.sub(_keep_a, protected)
+    protected = _ALLOWED_A_CLOSE_RE.sub(_keep_tag, protected)
+
+    escaped = html.escape(protected, quote=False)
+
+    for idx, tag in enumerate(placeholders):
+        escaped = escaped.replace(f"\x00TG_TAG_{idx}\x00", tag)
+
+    return escaped
+
+
+def _strip_tg_tags(text: str) -> str:
+    clean = re.sub(r'</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|a)(?:\s[^>]*)?>', '', str(text), flags=re.IGNORECASE)
+    return clean
+
+
 def send_tg_html(text: str):
     if not BOT_TOKEN or not CHAT_ID:
         print("[Отправка TG] Не заданы TG_BOT_TOKEN или CHAT_ID.")
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    safe_text = sanitize_tg_html(text)[:4000]
     payload = {
         "chat_id": CHAT_ID,
-        "text": text[:4000],
+        "text": safe_text,
         "parse_mode": "HTML",
         "disable_web_page_preview": True
     }
@@ -93,6 +133,7 @@ def send_tg_html(text: str):
     except Exception as e:
         print(f"[Отправка TG] Ошибка HTML ({e}), пробую без разметки...")
         payload.pop("parse_mode", None)
+        payload["text"] = _strip_tg_tags(text)[:4000]
         data = urllib.parse.urlencode(payload).encode("utf-8")
         try:
             urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=15)
@@ -153,7 +194,7 @@ async def main():
     vk_leads = []
     for item in vk_raw:
         if isinstance(item, tuple) and len(item) >= 3:
-            vk_leads.append(f"<b>{item[0]}</b>\n🔗 {item[1]}\n\n{item[2]}")
+            vk_leads.append(f"<b>{html.escape(str(item[0]))}</b>\n🔗 {html.escape(str(item[1]))}\n\n{html.escape(str(item[2]))}")
         else:
             vk_leads.append(str(item))
 
@@ -161,7 +202,7 @@ async def main():
     web_leads = []
     for item in web_raw:
         if isinstance(item, tuple) and len(item) >= 3:
-            web_leads.append(f"<b>{item[0]}</b>\n🔗 {item[1]}\n\n{item[2]}")
+            web_leads.append(f"<b>{html.escape(str(item[0]))}</b>\n🔗 {html.escape(str(item[1]))}\n\n{html.escape(str(item[2]))}")
         else:
             web_leads.append(str(item))
 
