@@ -3,24 +3,24 @@ import random
 import asyncio
 import urllib.parse
 from datetime import datetime, timezone, timedelta
+from telethon.tl.functions.contacts import SearchRequest
 from telethon.errors import AuthKeyDuplicatedError, FloodWaitError
 from analyzer import clean_text, get_text_fingerprint, select_portfolio_photos
 
 MAX_AGE_DAYS = 14
 MAX_B2B_AUTO_REPLIES = 3
 
-B2B_SEARCH_KEYWORDS = [
+GLOBAL_ARCH_QUERIES = [
     "архитектурное бюро",
     "студия архитектуры",
     "дизайнер интерьера",
     "фасадные решения",
     "параметрическая архитектура",
-    "вентфасад проектирование",
+    "вентфасады",
     "комплектация объектов",
-    "входная группа дизайн",
-    "архитектор москва",
-    "архитектор краснодар",
-    "архитектор сочи",
+    "архитекторы москва",
+    "архитекторы краснодар",
+    "дизайнеры сочи",
     "фасадные кассеты"
 ]
 
@@ -31,7 +31,8 @@ STOP_WORDS = (
     "фабрика жалюзи", "рулонные шторы", "разнорабочие", "монолит",
     "требуются", "вакансия", "оплата каждый день", "снг",
     "оказываю услугу по фрезеровке", "услуги по фрезеровке", "сдам ", "сниму ", "дкп",
-    "оперативный показ", "этаж", "ком.", "новости краснодара", "чп краснодар"
+    "оперативный показ", "этаж", "ком.", "новости краснодара", "чп краснодар",
+    "казино", "крипт", "заработок", "курс по", "вебинар"
 )
 
 BLOCKED_TG_USERS = {
@@ -98,8 +99,29 @@ async def _send_kp_with_photos(client, target, text: str, context_text: str):
     return False
 
 
+async def _discover_global_chats(client) -> list:
+    discovered = []
+    seen_ids = set()
+    sample_queries = random.sample(GLOBAL_ARCH_QUERIES, min(5, len(GLOBAL_ARCH_QUERIES)))
+    for q in sample_queries:
+        try:
+            res = await client(SearchRequest(q=q, limit=10))
+            for chat in getattr(res, "chats", []):
+                cid = getattr(chat, "id", None)
+                uname = getattr(chat, "username", None)
+                if cid and uname and cid not in seen_ids:
+                    seen_ids.add(cid)
+                    discovered.append(chat)
+            await asyncio.sleep(1.2)
+        except FloodWaitError as fw:
+            await asyncio.sleep(min(fw.seconds, 15))
+        except Exception:
+            continue
+    return discovered
+
+
 async def run_b2b_hunter(seen: set, client=None) -> list:
-    print("=== Запуск B2B-Охотника (Архитекторы и дизайнеры РФ + еженедельное КП с фото) ===")
+    print("=== Запуск B2B-Охотника (Автопоиск архитекторов РФ + еженедельное КП с фото) ===")
     found_contacts = []
     if client is None:
         return found_contacts
@@ -108,9 +130,13 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
     auto_sent_count = 0
     current_kp = _get_current_weekly_kp()
 
-    for kw in B2B_SEARCH_KEYWORDS:
+    chats = await _discover_global_chats(client)
+    print(f"[B2B-Охотник] Найдено открытых площадок в глобальном поиске: {len(chats)}")
+
+    for chat in chats[:15]:
+        chat_title = getattr(chat, "title", "Архитектурный чат")
         try:
-            async for msg in client.iter_messages(None, search=kw, limit=20):
+            async for msg in client.iter_messages(chat, limit=25):
                 if not msg or not msg.message:
                     continue
                 if msg.date and msg.date < cutoff_date:
@@ -119,7 +145,7 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 text = clean_text(msg.message)
                 t_low = text.lower()
 
-                if any(sw in t_low for sw in STOP_WORDS):
+                if len(t_low) < 25 or any(sw in t_low for sw in STOP_WORDS):
                     continue
 
                 fp = get_text_fingerprint(text)
@@ -163,7 +189,6 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 for u in norm_tgs:
                     seen.add(f"tg_{u}")
 
-                chat_title = getattr(msg.chat, "title", "Архитектурный чат") if getattr(msg, "chat", None) else "Архитектурный чат"
                 safe_title = str(chat_title).replace("<", "&lt;").replace(">", "&gt;")
                 safe_snippet = text[:240].replace("<", "&lt;").replace(">", "&gt;")
 
@@ -171,8 +196,8 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 target_tg = tgs[0] if tgs else ""
                 if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES:
                     try:
-                        await asyncio.sleep(random.randint(35, 55))
-                        with_photos = await _send_kp_with_photos(client, target_tg, current_kp, f"{kw} {text}")
+                        await asyncio.sleep(random.randint(40, 65))
+                        with_photos = await _send_kp_with_photos(client, target_tg, current_kp, f"{chat_title} {text}")
                         auto_sent_count += 1
                         photo_tag = " + фото 3D-кассет" if with_photos else ""
                         auto_status = f"\n✅ <b>КП-опрос{photo_tag} отправлен в Telegram (@{target_tg})</b>"
@@ -184,24 +209,3 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 action_btns = []
                 if norm_phones:
                     wa_url = f"https://wa.me{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
-                    action_btns.append(f'<a href="{wa_url}">💬 Отправить в WhatsApp в 1 клик</a>')
-                if target_tg:
-                    action_btns.append(f'<a href="https://t.me{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
-
-                p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
-                t_str = ", ".join(f"@{u}" for u in tgs) if tgs else "—"
-
-                card = (
-                    f"🏛 <b>{safe_title}</b> (поиск: {kw})\n"
-                    f"📞 Тел: {p_str} | 💬 TG: {t_str}\n"
-                    f"📝 {safe_snippet}...{auto_status}\n"
-                    f"{' | '.join(action_btns)}"
-                )
-                found_contacts.append(card)
-            await asyncio.sleep(0.5)
-        except AuthKeyDuplicatedError:
-            break
-        except Exception:
-            continue
-
-    print(f"[B2B-Охотник] Найдено архитекторов/дизайнеров: {len(found_contacts)} | Автоотправлено КП: {auto_sent_count}")
