@@ -6,25 +6,29 @@ from datetime import datetime, timezone, timedelta
 from telethon.errors import AuthKeyDuplicatedError, FloodWaitError
 from analyzer import clean_text, get_text_fingerprint, select_portfolio_photos
 
-MAX_AGE_DAYS = 7
-MAX_B2B_AUTO_REPLIES = 2
+MAX_AGE_DAYS = 14
+MAX_B2B_AUTO_REPLIES = 3
 
 B2B_SEARCH_KEYWORDS = [
-    "фасадные кассеты краснодар",
-    "монтаж вентфасада краснодар",
-    "фрезеровка композита краснодар",
-    "входная группа краснодар",
-    "дизайнер интерьера краснодар",
-    "комплектация объектов краснодар",
-    "отделка коммерческих помещений краснодар",
-    "открытие ресторана краснодар"
+    "архитектурное бюро",
+    "студия архитектуры",
+    "дизайнер интерьера",
+    "фасадные решения",
+    "параметрическая архитектура",
+    "вентфасад проектирование",
+    "комплектация объектов",
+    "входная группа дизайн",
+    "архитектор москва",
+    "архитектор краснодар",
+    "архитектор сочи",
+    "фасадные кассеты"
 ]
 
 STOP_WORDS = (
     "собственное производство", "свой цех", "кухни на заказ", "мебель на заказ",
     "шкафы-купе", "фасады мдф", "раскрой лдсп", "продажа квартир", "ипотека",
-    "концерт", "билеты", "китай", "из китая", "маркетплейс", "липецк", "москва", "красноярск",
-    "фабрика жалюзи", "рулонные шторы", "сеть магазинов", "разнорабочие", "монолит",
+    "концерт", "билеты", "китай", "из китая", "маркетплейс",
+    "фабрика жалюзи", "рулонные шторы", "разнорабочие", "монолит",
     "требуются", "вакансия", "оплата каждый день", "снг",
     "оказываю услугу по фрезеровке", "услуги по фрезеровке", "сдам ", "сниму ", "дкп",
     "оперативный показ", "этаж", "ком.", "новости краснодара", "чп краснодар"
@@ -38,13 +42,39 @@ BLOCKED_TG_USERS = {
 PHONE_RE = re.compile(r'(?:\+7|8)[\s\-\(]?9\d{2}[\s\-\)]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}')
 TG_USER_RE = re.compile(r'@([a-zA-Z0-9_]{5,32})')
 
-STANDARD_B2B_KP = (
-    "Здравствуйте! Производственное бюро DEKOR-23 (Краснодар, ул. им. Котлярова Н.С., 6). "
-    "Выполняем на собственном ЧПУ-оборудовании (рабочее поле 2000×4000 мм): "
-    "изготовление 3D-фасадных кассет из АКП с LED-подсветкой, ЧПУ-раскрой и V-пазовку композита (от 45 ₽/м.п.), "
-    "термовакуумную формовку акрилового камня (подоконники, светильники-бра), интерьерные перегородки и посуду HoReCa из массива ясеня. "
-    "Прикрепляем фото наших выполненных проектов. Готовы рассчитать ваш проект за 15 минут по эскизам или ТЗ. Тел.: +7 927 117-92-01, +7 937 225-74-78."
-)
+WEEKLY_KP_VARIANTS = [
+    (
+        "Здравствуйте! Меня зовут Армен, производственно-инженерное бюро DEKOR-23 (Краснодар, работаем по всей России).\n\n"
+        "Мы специализируемся на сложных объемных 3D-фасадах и входных группах из АКП (в т.ч. со скрытой LED-подсветкой). "
+        "Наше главное отличие — мы не просто режем металл по чужим чертежам, а сами проектируем геометрию фасадов и разрабатываем технологию их устройства: от 3D-модели и разверток до узлов крепления. От архитектора нужен только эскиз и интерес.\n\n"
+        "Хотим посоветоваться с вами как с практикующими специалистами: насколько такие параметрические фасады актуальны для ваших проектов и каких инженерных решений вам обычно не хватает от подрядчиков? Прикрепляю фото наших 3D-кассет.\n"
+        "Тел. / WhatsApp / TG: +7 927 117-92-01"
+    ),
+    (
+        "Добрый день! Пишу вам из производственно-инженерного бюро DEKOR-23 (Краснодар, поставки и монтаж по всей РФ).\n\n"
+        "Мы создаем нестандартные параметрические 3D-фасады из композита с контурной подсветкой. Всю инженерную часть берем на себя: сами проектируем конструктив, разрабатываем технологию сборки, узлы примыкания и производим кассеты на ЧПУ (стол 2000×4000 мм).\n\n"
+        "Сейчас формируем программу на новый сезон и собираем обратную связь от архитектурного сообщества: интересны ли вам подобные объемные решения в коммерческих или жилых проектах? Будем признательны за ваше мнение! Фото работ прикладываю.\n"
+        "С уважением, Армен | +7 927 117-92-01"
+    ),
+    (
+        "Здравствуйте! Я Армен, руководитель инженерно-производственного бюро DEKOR-23 (Краснодар, работаем со студиями по всей России).\n\n"
+        "Часто архитекторы отказываются от сложных 3D-фасадов из АКП, потому что цеха не умеют их считать и конструировать. Мы закрываем этот вопрос под ключ: сами проектируем 3D-геометрию, разрабатываем технологию устройства фасада и выпускаем готовые кассеты с подсветкой.\n\n"
+        "Подскажите, пожалуйста, с профессиональной точки зрения — насколько востребована сейчас сложная пластика фасадов у ваших заказчиков и стоит ли нам углубляться в разработку типовых параметрических серий? Прикрепляю примеры наших кассет.\n"
+        "Тел. / WhatsApp: +7 927 117-92-01"
+    ),
+    (
+        "Добрый день! Производственно-инженерное бюро DEKOR-23 (Краснодар, работаем по всей России).\n\n"
+        "Разрабатываем и производим сложные объемные 3D-фасады из АКП с LED-подсветкой. От вас — архитектурная идея или концепт, от нас — полный инжиниринг, разработка технологии крепления, развертки и изготовление кассет.\n\n"
+        "Будем рады узнать ваше экспертное мнение: актуальны ли такие фасадные системы в ваших текущих задачах и какие узлы вызывают больше всего вопросов при реализации? Фото выполненных 3D-кассет во вложении.\n"
+        "С уважением, Армен | +7 927 117-92-01"
+    )
+]
+
+
+def _get_current_weekly_kp() -> str:
+    week_num = datetime.now(timezone.utc).isocalendar()[1]
+    return WEEKLY_KP_VARIANTS[week_num % len(WEEKLY_KP_VARIANTS)]
+
 
 def _normalize_phone(raw: str) -> str:
     digits = re.sub(r'\D', '', raw)
@@ -52,8 +82,9 @@ def _normalize_phone(raw: str) -> str:
         digits = '7' + digits[1:]
     return digits
 
+
 async def _send_kp_with_photos(client, target, text: str, context_text: str):
-    photos = select_portfolio_photos(context_text)
+    photos = select_portfolio_photos(f"фасадные кассеты 3d акп {context_text}")
     if photos:
         try:
             await client.send_file(target, photos, caption=text[:1024])
@@ -66,18 +97,20 @@ async def _send_kp_with_photos(client, target, text: str, context_text: str):
     await client.send_message(target, text)
     return False
 
+
 async def run_b2b_hunter(seen: set, client=None) -> list:
-    print("=== Запуск B2B-Охотника (целевые заказчики Краснодар / ЮФО + автоотправка КП с фото) ===")
+    print("=== Запуск B2B-Охотника (Архитекторы и дизайнеры РФ + еженедельное КП с фото) ===")
     found_contacts = []
     if client is None:
         return found_contacts
 
     cutoff_date = datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
     auto_sent_count = 0
+    current_kp = _get_current_weekly_kp()
 
     for kw in B2B_SEARCH_KEYWORDS:
         try:
-            async for msg in client.iter_messages(None, search=kw, limit=15):
+            async for msg in client.iter_messages(None, search=kw, limit=20):
                 if not msg or not msg.message:
                     continue
                 if msg.date and msg.date < cutoff_date:
@@ -130,7 +163,7 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 for u in norm_tgs:
                     seen.add(f"tg_{u}")
 
-                chat_title = getattr(msg.chat, "title", "Чат Краснодар") if getattr(msg, "chat", None) else "Чат Краснодар"
+                chat_title = getattr(msg.chat, "title", "Архитектурный чат") if getattr(msg, "chat", None) else "Архитектурный чат"
                 safe_title = str(chat_title).replace("<", "&lt;").replace(">", "&gt;")
                 safe_snippet = text[:240].replace("<", "&lt;").replace(">", "&gt;")
 
@@ -138,11 +171,11 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 target_tg = tgs[0] if tgs else ""
                 if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES:
                     try:
-                        await asyncio.sleep(random.randint(25, 45))
-                        with_photos = await _send_kp_with_photos(client, target_tg, STANDARD_B2B_KP, f"{kw} {text}")
+                        await asyncio.sleep(random.randint(35, 55))
+                        with_photos = await _send_kp_with_photos(client, target_tg, current_kp, f"{kw} {text}")
                         auto_sent_count += 1
-                        photo_tag = " + фото работ" if with_photos else ""
-                        auto_status = f"\n✅ <b>КП{photo_tag} автоматически отправлено в Telegram (@{target_tg})</b>"
+                        photo_tag = " + фото 3D-кассет" if with_photos else ""
+                        auto_status = f"\n✅ <b>КП-опрос{photo_tag} отправлен в Telegram (@{target_tg})</b>"
                     except FloodWaitError as fw:
                         await asyncio.sleep(min(fw.seconds, 15))
                     except Exception:
@@ -150,8 +183,8 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
                 action_btns = []
                 if norm_phones:
-                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(STANDARD_B2B_KP)}"
-                    action_btns.append(f'<a href="{wa_url}">💬 Открыть WhatsApp с готовым КП</a>')
+                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
+                    action_btns.append(f'<a href="{wa_url}">💬 Отправить в WhatsApp в 1 клик</a>')
                 if target_tg:
                     action_btns.append(f'<a href="https://t.me/{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
 
@@ -159,17 +192,16 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                 t_str = ", ".join(f"@{u}" for u in tgs) if tgs else "—"
 
                 card = (
-                    f"🏢 <b>{safe_title}</b> (поиск: {kw})\n"
+                    f"🏛 <b>{safe_title}</b> (поиск: {kw})\n"
                     f"📞 Тел: {p_str} | 💬 TG: {t_str}\n"
                     f"📝 {safe_snippet}...{auto_status}\n"
                     f"{' | '.join(action_btns)}"
                 )
                 found_contacts.append(card)
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.5)
         except AuthKeyDuplicatedError:
             break
         except Exception:
             continue
 
-    print(f"[B2B-Охотник] Найдено новых целевых B2B-клиентов: {len(found_contacts)} | Автоотправлено КП: {auto_sent_count}")
-    return found_contacts
+    print(f"[B2B-Охотник] Найдено архитекторов/дизайнеров: {len(found_contacts)} | Автоотправлено КП: {auto_sent_count}")
