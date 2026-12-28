@@ -183,10 +183,10 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
                 action_btns = []
                 if norm_phones:
-                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
+                    wa_url = f"https://wa.me{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
                     action_btns.append(f'<a href="{wa_url}">💬 Отправить в WhatsApp в 1 клик</a>')
                 if target_tg:
-                    action_btns.append(f'<a href="https://t.me/{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
+                    action_btns.append(f'<a href="https://t.me{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
 
                 p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
                 t_str = ", ".join(f"@{u}" for u in tgs) if tgs else "—"
