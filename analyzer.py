@@ -15,7 +15,7 @@ MODEL_CHAIN = [
     "gemini-3.6-flash"
 ]
 
-MAX_AI_CALLS_PER_RUN = 15
+MAX_AI_CALLS_PER_RUN = 45
 REQUEST_DELAY_SEC = 5.0
 
 STATS = {
