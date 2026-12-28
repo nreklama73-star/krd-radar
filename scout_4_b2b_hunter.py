@@ -1,4 +1,5 @@
 import re
+import time
 import random
 import asyncio
 import urllib.parse
@@ -8,7 +9,8 @@ from telethon.errors import AuthKeyDuplicatedError, FloodWaitError
 from analyzer import clean_text, get_text_fingerprint, select_portfolio_photos
 
 MAX_AGE_DAYS = 14
-MAX_B2B_AUTO_REPLIES = 3
+MAX_B2B_AUTO_REPLIES = 2
+MAX_RUNTIME_SEC = 85
 
 GLOBAL_ARCH_QUERIES = [
     "архитектурное бюро",
@@ -90,7 +92,7 @@ async def _send_kp_with_photos(client, target, text: str, context_text: str):
         try:
             await client.send_file(target, photos, caption=text[:1024])
             if len(text) > 1024:
-                await asyncio.sleep(1.5)
+                await asyncio.sleep(1.0)
                 await client.send_message(target, text[1024:])
             return True
         except Exception:
@@ -102,19 +104,19 @@ async def _send_kp_with_photos(client, target, text: str, context_text: str):
 async def _discover_global_chats(client) -> list:
     discovered = []
     seen_ids = set()
-    sample_queries = random.sample(GLOBAL_ARCH_QUERIES, min(5, len(GLOBAL_ARCH_QUERIES)))
+    sample_queries = random.sample(GLOBAL_ARCH_QUERIES, min(4, len(GLOBAL_ARCH_QUERIES)))
     for q in sample_queries:
         try:
-            res = await client(SearchRequest(q=q, limit=10))
+            res = await asyncio.wait_for(client(SearchRequest(q=q, limit=8)), timeout=8.0)
             for chat in getattr(res, "chats", []):
                 cid = getattr(chat, "id", None)
                 uname = getattr(chat, "username", None)
                 if cid and uname and cid not in seen_ids:
                     seen_ids.add(cid)
                     discovered.append(chat)
-            await asyncio.sleep(1.2)
+            await asyncio.sleep(0.6)
         except FloodWaitError as fw:
-            await asyncio.sleep(min(fw.seconds, 15))
+            await asyncio.sleep(min(fw.seconds, 10))
         except Exception:
             continue
     return discovered
@@ -126,17 +128,25 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
     if client is None:
         return found_contacts
 
+    start_ts = time.monotonic()
     cutoff_date = datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
     auto_sent_count = 0
     current_kp = _get_current_weekly_kp()
 
     chats = await _discover_global_chats(client)
+    random.shuffle(chats)
     print(f"[B2B-Охотник] Найдено открытых площадок в глобальном поиске: {len(chats)}")
 
-    for chat in chats[:15]:
+    for chat in chats[:8]:
+        if time.monotonic() - start_ts > MAX_RUNTIME_SEC:
+            print("[B2B-Охотник] Достигнут безопасный лимит времени (85с) — завершаем цикл и сохраняем результаты.")
+            break
+
         chat_title = getattr(chat, "title", "Архитектурный чат")
         try:
-            async for msg in client.iter_messages(chat, limit=25):
+            async for msg in client.iter_messages(chat, limit=15):
+                if time.monotonic() - start_ts > MAX_RUNTIME_SEC:
+                    break
                 if not msg or not msg.message:
                     continue
                 if msg.date and msg.date < cutoff_date:
@@ -162,7 +172,7 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
                 sender_username = ""
                 try:
-                    sender = await msg.get_sender()
+                    sender = await asyncio.wait_for(msg.get_sender(), timeout=4.0)
                     s_un = getattr(sender, "username", "") or ""
                     if s_un and s_un.lower() not in BLOCKED_TG_USERS and not s_un.lower().endswith("bot"):
                         sender_username = s_un
@@ -194,24 +204,29 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
                 auto_status = ""
                 target_tg = tgs[0] if tgs else ""
-                if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES:
+                if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES and (time.monotonic() - start_ts < MAX_RUNTIME_SEC - 20):
                     try:
-                        await asyncio.sleep(random.randint(40, 65))
-                        with_photos = await _send_kp_with_photos(client, target_tg, current_kp, f"{chat_title} {text}")
+                        await asyncio.sleep(random.randint(12, 20))
+                        with_photos = await asyncio.wait_for(
+                            _send_kp_with_photos(client, target_tg, current_kp, f"{chat_title} {text}"),
+                            timeout=15.0
+                        )
                         auto_sent_count += 1
                         photo_tag = " + фото 3D-кассет" if with_photos else ""
                         auto_status = f"\n✅ <b>КП-опрос{photo_tag} отправлен в Telegram (@{target_tg})</b>"
                     except FloodWaitError as fw:
-                        await asyncio.sleep(min(fw.seconds, 15))
+                        await asyncio.sleep(min(fw.seconds, 10))
                     except Exception:
                         pass
 
                 action_btns = []
                 if norm_phones:
-                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
+                    wa_base = "https://" + "wa.me/" + norm_phones[0]
+                    wa_url = f"{wa_base}?text={urllib.parse.quote(current_kp)}"
                     action_btns.append(f'<a href="{wa_url}">💬 Отправить в WhatsApp в 1 клик</a>')
                 if target_tg:
-                    action_btns.append(f'<a href="https://t.me/{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
+                    tg_url = "https://" + "t.me/" + target_tg
+                    action_btns.append(f'<a href="{tg_url}">✈️ Написать в Telegram (@{target_tg})</a>')
 
                 p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
                 t_str = ", ".join(f"@{u}" for u in tgs) if tgs else "—"
@@ -223,7 +238,7 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                     f"{' | '.join(action_btns)}"
                 )
                 found_contacts.append(card)
-            await asyncio.sleep(0.8)
+            await asyncio.sleep(0.3)
         except AuthKeyDuplicatedError:
             break
         except Exception:
