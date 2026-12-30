@@ -5,6 +5,7 @@ import asyncio
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from telethon.tl.functions.contacts import SearchRequest
+from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.errors import AuthKeyDuplicatedError, FloodWaitError
 from analyzer import clean_text, get_text_fingerprint, select_portfolio_photos
 
@@ -14,27 +15,34 @@ MAX_RUNTIME_SEC = 85
 
 GLOBAL_ARCH_QUERIES = [
     "архитектурное бюро",
-    "студия архитектуры",
-    "дизайнер интерьера",
-    "фасадные решения",
-    "параметрическая архитектура",
-    "вентфасады",
-    "комплектация объектов",
-    "архитекторы москва",
+    "проектное бюро архитектура",
+    "студия архитектуры москва",
+    "архитектурная мастерская",
+    "фасадное проектирование",
+    "фасадные решения вентфасад",
+    "коммерческая архитектура",
     "архитекторы краснодар",
-    "дизайнеры сочи",
-    "фасадные кассеты"
+    "архитектурное бюро сочи",
+    "девелопмент архитектура"
 ]
 
-STOP_WORDS = (
-    "собственное производство", "свой цех", "кухни на заказ", "мебель на заказ",
-    "шкафы-купе", "фасады мдф", "раскрой лдсп", "продажа квартир", "ипотека",
-    "концерт", "билеты", "китай", "из китая", "маркетплейс",
-    "фабрика жалюзи", "рулонные шторы", "разнорабочие", "монолит",
-    "требуются", "вакансия", "оплата каждый день", "снг",
-    "оказываю услугу по фрезеровке", "услуги по фрезеровке", "сдам ", "сниму ", "дкп",
-    "оперативный показ", "этаж", "ком.", "новости краснодара", "чп краснодар",
-    "казино", "крипт", "заработок", "курс по", "вебинар"
+LPR_MARKERS = (
+    "архитектурное бюро", "архитектурная мастерская", "архитектурная студия",
+    "студия архитектуры", "проектное бюро", "проектная организация",
+    "главный архитектор", "гап", "гип", "руководитель студии", "основатель бюро",
+    "фасадное проектирование", "фасадная компания", "фасадные системы",
+    "вентфасад", "нвф", "девелопер", "застройщик", "генподрядчик",
+    "коммерческая недвижимость", "реконструкция зданий", "проектирование зданий"
+)
+
+JUNK_AND_FREELANCE_STOP = (
+    "визуализатор", "3d визуализац", "3d-визуализац", "рендер", "чертежник", "чертёжник",
+    "студент", "подработк", "ищу работу", "резюме", "ваканси", "требуются",
+    "обмер", "замерщик", "мебель на заказ", "шкафы-купе", "кухни на заказ",
+    "раскрой лдсп", "фасады мдф", "шторы", "жалюзи", "умный дом", "автоматизац",
+    "роспись стен", "декор стен", "таргет", "яндекс директ", "продвижение дизайнер",
+    "курс по", "вебинар", "школа дизайна", "обучение", "маркетплейс", "китай",
+    "продажа квартир", "ипотека", "сдам ", "сниму ", "новости", "казино", "крипт"
 )
 
 BLOCKED_TG_USERS = {
@@ -86,6 +94,26 @@ def _normalize_phone(raw: str) -> str:
     return digits
 
 
+def _extract_contacts(text: str) -> tuple:
+    phones = PHONE_RE.findall(text or "")
+    raw_tgs = [
+        u for u in TG_USER_RE.findall(text or "")
+        if u.lower() not in ("gmail", "mail", "yandex", "bk", "list", "inbox")
+        and u.lower() not in BLOCKED_TG_USERS
+        and not u.lower().endswith("bot")
+    ]
+    norm_phones = list(dict.fromkeys(_normalize_phone(p) for p in phones if len(_normalize_phone(p)) == 11))
+    norm_tgs = list(dict.fromkeys(u for u in raw_tgs))
+    return phones, norm_phones, norm_tgs
+
+
+def _is_lpr_profile(text: str) -> bool:
+    t = (text or "").lower()
+    if any(sw in t for sw in JUNK_AND_FREELANCE_STOP):
+        return False
+    return any(m in t for m in LPR_MARKERS)
+
+
 async def _send_kp_with_photos(client, target, text: str, context_text: str):
     photos = select_portfolio_photos(f"фасадные кассеты 3d акп {context_text}")
     if photos:
@@ -114,7 +142,7 @@ async def _discover_global_chats(client) -> list:
                 if cid and uname and cid not in seen_ids:
                     seen_ids.add(cid)
                     discovered.append(chat)
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(0.5)
         except FloodWaitError as fw:
             await asyncio.sleep(min(fw.seconds, 10))
         except Exception:
@@ -123,7 +151,7 @@ async def _discover_global_chats(client) -> list:
 
 
 async def run_b2b_hunter(seen: set, client=None) -> list:
-    print("=== Запуск B2B-Охотника (Автопоиск архитекторов РФ + еженедельное КП с фото) ===")
+    print("=== Запуск B2B-Охотника (Архитектурные бюро и фасадные компании РФ) ===")
     found_contacts = []
     if client is None:
         return found_contacts
@@ -135,16 +163,73 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
 
     chats = await _discover_global_chats(client)
     random.shuffle(chats)
-    print(f"[B2B-Охотник] Найдено открытых площадок в глобальном поиске: {len(chats)}")
+    print(f"[B2B-Охотник] Найдено площадок в поиске: {len(chats)}")
 
-    for chat in chats[:8]:
+    for chat in chats[:10]:
         if time.monotonic() - start_ts > MAX_RUNTIME_SEC:
-            print("[B2B-Охотник] Достигнут безопасный лимит времени (85с) — завершаем цикл и сохраняем результаты.")
+            print("[B2B-Охотник] Достигнут лимит времени (85с) — сохраняем собранные контакты.")
             break
 
-        chat_title = getattr(chat, "title", "Архитектурный чат")
+        chat_title = getattr(chat, "title", "Архитектурное бюро")
+        chat_uname = getattr(chat, "username", "") or ""
+        about_text = ""
+
         try:
-            async for msg in client.iter_messages(chat, limit=15):
+            full = await asyncio.wait_for(client(GetFullChannelRequest(chat)), timeout=5.0)
+            about_text = getattr(full.full_chat, "about", "") or ""
+        except Exception:
+            about_text = ""
+
+        # 1. Проверяем описание самого канала/бюро (шапка профиля)
+        header_combined = f"{chat_title} {about_text}"
+        if _is_lpr_profile(header_combined):
+            phones, norm_phones, tgs = _extract_contacts(about_text)
+            if (norm_phones or tgs) and not any(f"tg_{u.lower()}" in seen for u in tgs) and not any(f"ph_{p}" in seen for p in norm_phones):
+                for p in norm_phones:
+                    seen.add(f"ph_{p}")
+                for u in tgs:
+                    seen.add(f"tg_{u.lower()}")
+
+                safe_title = str(chat_title).replace("<", "&lt;").replace(">", "&gt;")
+                safe_about = clean_text(about_text)[:240].replace("<", "&lt;").replace(">", "&gt;")
+                target_tg = tgs[0] if tgs else ""
+
+                auto_status = ""
+                if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES and (time.monotonic() - start_ts < MAX_RUNTIME_SEC - 20):
+                    try:
+                        await asyncio.sleep(random.randint(12, 20))
+                        with_photos = await asyncio.wait_for(
+                            _send_kp_with_photos(client, target_tg, current_kp, header_combined),
+                            timeout=15.0
+                        )
+                        auto_sent_count += 1
+                        photo_tag = " + фото 3D-кассет" if with_photos else ""
+                        auto_status = f"\n✅ <b>КП-опрос{photo_tag} отправлен руководителю/бюро (@{target_tg})</b>"
+                    except Exception:
+                        pass
+
+                action_btns = []
+                if norm_phones:
+                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
+                    action_btns.append(f'<a href="{wa_url}">💬 Отправить в WhatsApp в 1 клик</a>')
+                if target_tg:
+                    action_btns.append(f'<a href="https://t.me/{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
+                elif chat_uname:
+                    action_btns.append(f'<a href="https://t.me/{chat_uname}">📢 Канал бюро (@{chat_uname})</a>')
+
+                p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
+                t_str = ", ".join(f"@{u}" for u in tgs) if tgs else (f"@{chat_uname}" if chat_uname else "—")
+
+                found_contacts.append(
+                    f"🏛 <b>{safe_title}</b> (Профиль бюро)\n"
+                    f"📞 Тел: {p_str} | 💬 TG: {t_str}\n"
+                    f"📝 {safe_about}...{auto_status}\n"
+                    f"{' | '.join(action_btns)}"
+                )
+
+        # 2. Проверяем сообщения внутри открытых чатов только от ЛПР
+        try:
+            async for msg in client.iter_messages(chat, limit=12):
                 if time.monotonic() - start_ts > MAX_RUNTIME_SEC:
                     break
                 if not msg or not msg.message:
@@ -153,23 +238,14 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                     continue
 
                 text = clean_text(msg.message)
-                t_low = text.lower()
-
-                if len(t_low) < 25 or any(sw in t_low for sw in STOP_WORDS):
+                if len(text) < 35 or not _is_lpr_profile(text):
                     continue
 
                 fp = get_text_fingerprint(text)
                 if fp and (f"fp_{fp}" in seen or f"b2b_fp_{fp}" in seen):
                     continue
 
-                phones = PHONE_RE.findall(text)
-                raw_tgs = [
-                    u for u in TG_USER_RE.findall(text)
-                    if u.lower() not in ("gmail", "mail", "yandex", "bk", "list", "inbox")
-                    and u.lower() not in BLOCKED_TG_USERS
-                    and not u.lower().endswith("bot")
-                ]
-
+                phones, norm_phones, raw_tgs = _extract_contacts(text)
                 sender_username = ""
                 try:
                     sender = await asyncio.wait_for(msg.get_sender(), timeout=4.0)
@@ -180,30 +256,24 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                     pass
 
                 tgs = list(dict.fromkeys(raw_tgs + ([sender_username] if sender_username else [])))
-
-                if not phones and not tgs:
+                if not norm_phones and not tgs:
                     continue
 
-                norm_phones = [_normalize_phone(p) for p in phones if len(_normalize_phone(p)) == 11]
-                norm_tgs = [u.lower() for u in tgs]
-
-                if any(f"ph_{p}" in seen or f"b2b_ph_{p}" in seen for p in norm_phones):
-                    continue
-                if any(f"tg_{u}" in seen or f"b2b_tg_{u}" in seen or f"user_{u}" in seen for u in norm_tgs):
+                if any(f"ph_{p}" in seen for p in norm_phones) or any(f"tg_{u.lower()}" in seen for u in tgs):
                     continue
 
                 if fp:
                     seen.add(f"fp_{fp}")
                 for p in norm_phones:
                     seen.add(f"ph_{p}")
-                for u in norm_tgs:
-                    seen.add(f"tg_{u}")
+                for u in tgs:
+                    seen.add(f"tg_{u.lower()}")
 
                 safe_title = str(chat_title).replace("<", "&lt;").replace(">", "&gt;")
                 safe_snippet = text[:240].replace("<", "&lt;").replace(">", "&gt;")
+                target_tg = tgs[0] if tgs else ""
 
                 auto_status = ""
-                target_tg = tgs[0] if tgs else ""
                 if target_tg and auto_sent_count < MAX_B2B_AUTO_REPLIES and (time.monotonic() - start_ts < MAX_RUNTIME_SEC - 20):
                     try:
                         await asyncio.sleep(random.randint(12, 20))
@@ -214,35 +284,30 @@ async def run_b2b_hunter(seen: set, client=None) -> list:
                         auto_sent_count += 1
                         photo_tag = " + фото 3D-кассет" if with_photos else ""
                         auto_status = f"\n✅ <b>КП-опрос{photo_tag} отправлен в Telegram (@{target_tg})</b>"
-                    except FloodWaitError as fw:
-                        await asyncio.sleep(min(fw.seconds, 10))
                     except Exception:
                         pass
 
                 action_btns = []
                 if norm_phones:
-                    wa_base = "https://" + "wa.me/" + norm_phones[0]
-                    wa_url = f"{wa_base}?text={urllib.parse.quote(current_kp)}"
+                    wa_url = f"https://wa.me/{norm_phones[0]}?text={urllib.parse.quote(current_kp)}"
                     action_btns.append(f'<a href="{wa_url}">💬 Отправить в WhatsApp в 1 клик</a>')
                 if target_tg:
-                    tg_url = "https://" + "t.me/" + target_tg
-                    action_btns.append(f'<a href="{tg_url}">✈️ Написать в Telegram (@{target_tg})</a>')
+                    action_btns.append(f'<a href="https://t.me/{target_tg}">✈️ Написать в Telegram (@{target_tg})</a>')
 
                 p_str = ", ".join(dict.fromkeys(phones)) if phones else "—"
                 t_str = ", ".join(f"@{u}" for u in tgs) if tgs else "—"
 
-                card = (
+                found_contacts.append(
                     f"🏛 <b>{safe_title}</b>\n"
                     f"📞 Тел: {p_str} | 💬 TG: {t_str}\n"
                     f"📝 {safe_snippet}...{auto_status}\n"
                     f"{' | '.join(action_btns)}"
                 )
-                found_contacts.append(card)
             await asyncio.sleep(0.3)
         except AuthKeyDuplicatedError:
             break
         except Exception:
             continue
 
-    print(f"[B2B-Охотник] Найдено архитекторов/дизайнеров: {len(found_contacts)} | Автоотправлено КП: {auto_sent_count}")
+    print(f"[B2B-Охотник] Найдено целевых бюро/компаний: {len(found_contacts)} | Автоотправлено КП: {auto_sent_count}")
     return found_contacts
